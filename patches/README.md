@@ -46,7 +46,9 @@ Shared declarations are in patches 0001–0003.
 
 Patches 0045–0068 and 0089–0090 cover dispatch, file and process handling and individual
 applets. The remaining patches cover the build, installer, inventories,
-tests, benchmarks, workflow and documentation.
+tests, benchmarks, workflow and documentation. Patches 0091–0098 include
+the [Android timings](../docs/performance/1.39.0.4/), the measurement script
+and all four sets of raw samples.
 
 ## Maintaining the series
 

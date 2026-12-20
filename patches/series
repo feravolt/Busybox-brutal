@@ -88,3 +88,11 @@
 0088-readme.patch
 0089-fold.patch
 0090-uniq.patch
+0091-measure-speed.patch
+0092-performance-notes.patch
+0093-verify-speed.patch
+0094-timing-tables.patch
+0095-samples-armv7.patch
+0096-samples-arm64.patch
+0097-samples-x86.patch
+0098-samples-x86-64.patch

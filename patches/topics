@@ -88,3 +88,11 @@
 0088-readme.patch README
 0089-fold.patch coreutils/fold.c
 0090-uniq.patch coreutils/uniq.c
+0091-measure-speed.patch scripts/android/measure-speed.py
+0092-performance-notes.patch docs/performance/1.39.0.4/README.md
+0093-verify-speed.patch docs/performance/1.39.0.4/summarize.py
+0094-timing-tables.patch docs/performance/1.39.0.4/results.md
+0095-samples-armv7.patch docs/performance/1.39.0.4/arm7.jsonl
+0096-samples-arm64.patch docs/performance/1.39.0.4/arm8.jsonl
+0097-samples-x86.patch docs/performance/1.39.0.4/x86.jsonl
+0098-samples-x86-64.patch docs/performance/1.39.0.4/x86_64.jsonl

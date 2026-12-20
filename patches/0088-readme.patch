@@ -1,8 +1,8 @@
 diff --git a/README b/README
-index ada5935b9a48db8192461cb9f3803aca8b7e3f82..7e5f17d29eb859fb13176041438677ceda51300b 100644
+index ada5935b9a48db8192461cb9f3803aca8b7e3f82..db5e10d5b9a9473f876b457a2a703f1074f076c3 100644
 --- a/README
 +++ b/README
-@@ -1,3 +1,150 @@
+@@ -1,3 +1,181 @@
 +Brutal Busybox for Android
 +==========================
 +
@@ -13,8 +13,8 @@ index ada5935b9a48db8192461cb9f3803aca8b7e3f82..7e5f17d29eb859fb13176041438677ce
 +и сохраняет системные ссылки su и toybox. Цели сборки для ARMv7 и x86
 +соответствуют Android 7 (API 24), для ARM64 и x86-64 — Android 17 (API 37).
 +
-+• 469 команд. Сохранены ключи исходных 410, добавлены ещё 59 из BusyBox
-+  и Android Toybox. Шесть команд SELinux взяты из AOSP Toybox.
++• 469 команд. Все 400 имён из модуля 1.38.0.1 от 07.01.2025 сохранены.
++  Добавлено 69 имён. Шесть команд SELinux взяты из AOSP Toybox.
 +• Обновлены исходники BusyBox 1.39, патчи для Bionic, оболочки и работа
 +  с модулями ядра. Сборки используют NDK r30, Clang -O3, LTO и Polly.
 +• В libbb восстановлены пять файлов для SHA на x86 и x86-64.
@@ -23,6 +23,32 @@ index ada5935b9a48db8192461cb9f3803aca8b7e3f82..7e5f17d29eb859fb13176041438677ce
 +  обращений к /proc. Интервал измерения загрузки CPU сохранён.
 +• GitHub Actions собирает и проверяет четыре архитектуры через QEMU.
 +  В patches/ лежат отдельные патчи, порядок применения и проверка серии.
++
++Скорость 1.39.0.4 относительно 1.39.0.3
++----------------------------------------
++
++Для каждой архитектуры обе версии запускались на одном ядре Linux
++в GitHub Actions. В таблице медиана времени старой версии поделена на
++медиану новой за 16 пар запусков. Значения ниже 1 означают замедление.
++На телефоне результаты могут отличаться.
++
++   Command                  ARMv7    ARM64      x86   x86-64
++   ls -1 bigdir             2.25x    2.48x    2.99x    3.50x
++   ls -la bigdir            1.25x    1.21x    1.15x    1.14x
++   top -b -n 1              1.00x    1.00x    1.00x    1.00x
++   cmp text copy            3.22x    7.67x    8.39x    6.98x
++   base64 < many            2.58x    3.08x    3.35x    2.95x
++   tail -n 20 < many        8.36x    6.65x    4.25x    4.07x
++   base64 -d < b64          1.33x    1.53x    1.62x    1.47x
++   head -n 30000 < text     5.73x   10.87x    8.87x    7.44x
++   tr a-z A-Z < text        0.85x    1.01x    0.78x    0.96x
++
++В bigdir 4096 файлов. В text 32 768 строк (1 867 776 байт), в many
++в шесть раз больше. В b64 тот же text в Base64. Ввод из обычных файлов.
++У top сохранена пауза 100 мс. Время одного кадра почти не изменилось.
++
++Все 40 сценариев, время до и после, исходные данные и команды проверки
++https://github.com/feravolt/Busybox-brutal/tree/master/docs/performance/1.39.0.4
 +
 +Автор публикует сборки на 4PDA
 +https://4pda.to/forum/index.php?showtopic=915158&st=100#entry95475185
@@ -59,10 +85,11 @@ index ada5935b9a48db8192461cb9f3803aca8b7e3f82..7e5f17d29eb859fb13176041438677ce
 +Commands
 +--------
 +
-+All four public binaries expose the same 469 applet names. The original
-+410 use their BusyBox command parsers. The additional 59 include all
-+previously disabled BusyBox commands and the rest of the Android device
-+Toybox set. See scripts/android/busybox.list and scripts/android/toybox.list
++All four public binaries expose the same 469 applet names. The Android
++module published on 7 January 2025 (1.38.0.1) contained 400 names.
++The new module retains all 400 and adds 69, including previously
++disabled BusyBox commands and additional Android Toybox commands.
++See scripts/android/busybox.list and scripts/android/toybox.list
 +for the two overlapping inventories. The public builds include the unit
 +test applet too.
 +
@@ -83,6 +110,10 @@ index ada5935b9a48db8192461cb9f3803aca8b7e3f82..7e5f17d29eb859fb13176041438677ce
 +
 +Performance changes in 1.39.0.4
 +-------------------------------
++
++See docs/performance/1.39.0.4/ for per-ABI raw samples, median times,
++regressions and reproduction instructions. The timings compare 1.39.0.3
++with 1.39.0.4. The command count above uses the older 1.38.0.1 module.
 +
 +ls avoids per-entry metadata queries for plain name listings. top reads
 +less process data for its initial CPU sample. tail scans regular files
