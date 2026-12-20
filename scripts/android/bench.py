@@ -17,7 +17,7 @@ def invoke(path, args, source=None, stdout=sp.PIPE):
                   stderr=sp.PIPE, timeout=30)
 
 
-def check(paths, args, source=None, help_text=False):
+def check(paths, args, source=None, help_text=False, allow_error=False):
     results = []
     for path in paths:
         if source:
@@ -29,7 +29,7 @@ def check(paths, args, source=None, help_text=False):
         results.append((proc.returncode, hashlib.sha256(output).digest(), proc.stderr))
     if results[0] != results[1]:
         raise ValueError(f"Results differ for {args}: {results}")
-    if not help_text and results[0][0]:
+    if results[0][0] < 0 or (not help_text and not allow_error and results[0][0]):
         raise ValueError(f"Command failed: {args}, {results[0]}")
 
 
@@ -43,7 +43,7 @@ def compare(paths):
     rng = random.Random(102)
     with tempfile.TemporaryFile() as data:
         data.write(b"\n\0\r\t\nA\0B\n" + "Юникод\n".encode())
-        for n in (1, 126, 127, 128, 129, 255, 256, 257, 4095, 4096, 4097, 65536):
+        for n in (1, 126, 127, 128, 129, 255, 256, 257, 4095, 4096, 4097, 16383, 16384, 16385, 65536):
             data.write(b"x" * n + b"\n")
         data.write(rng.randbytes(150000) + b"\nlast record")
         for i in range(1, 32):
@@ -64,6 +64,33 @@ def compare(paths):
         for applet in ("base64", "base32"):
             for col in (0, 1, 3, 76, 640, 768, 9999):
                 check(paths, [applet, "-w", str(col)], data)
+        for cmd in (["head", "-n", "64"], ["head", "-q", "-n", "64", "-", "-"],
+                    ["head", "-c", "16385"], ["tail", "-n", "64"], ["tail", "-n", "0"],
+                    ["tee"], ["unix2dos"], ["dos2unix"], ["grep", "-aFc", "x"]):
+            check(paths, cmd, data)
+        for size in (479, 480, 481, 15359, 15360, 15361):
+            data.seek(0)
+            data.truncate()
+            data.write(rng.randbytes(size))
+            for name in ("base32", "base64"):
+                check(paths, [name, "-w", "7"], data)
+                data.seek(0)
+                encoded = invoke(paths[0], [name], data).stdout
+                with tempfile.TemporaryFile() as src:
+                    src.write(encoded)
+                    check(paths, [name, "-d"], src)
+                    src.seek(0)
+                    src.truncate()
+                    src.write(b"  !!" + encoded[:-4])
+                    check(paths, [name, "-d"], src, allow_error=True)
+    with tempfile.TemporaryDirectory() as folder:
+        a, b = (Path(folder) / name for name in ("a", "b"))
+        a.write_bytes(b"a\0\n" * 8000)
+        for pos in (0, 16383, 16384, 16385, 23999, 24000):
+            buf = a.read_bytes()
+            b.write_bytes(buf[:pos] + b"!" + buf[pos+1:])
+            for opts in ([], ["-l"], ["-s"]):
+                check(paths, ["cmp", *opts, str(a), str(b)], allow_error=True)
     print("Verified empty, NUL-separated, long, binary and unterminated records")
 
 

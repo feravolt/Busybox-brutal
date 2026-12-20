@@ -67,8 +67,9 @@ int tee_main(int argc, char **argv)
 //TODO: make unconditional
 #if ENABLE_FEATURE_TEE_USE_BLOCK_IO
 	ssize_t c;
-# define buf bb_common_bufsiz1
-	setup_common_bufsiz();
+	enum { BLOCK = CONFIG_FEATURE_COPYBUF_KB >= 16 && COMMON_BUFSIZE < 16384
+		? 16384 : COMMON_BUFSIZE };
+	char *buf = xmalloc(BLOCK);
 #else
 	int c;
 #endif
@@ -112,13 +113,14 @@ int tee_main(int argc, char **argv)
 	/* names[0] will be filled later */
 
 #if ENABLE_FEATURE_TEE_USE_BLOCK_IO
-	while ((c = safe_read(STDIN_FILENO, buf, COMMON_BUFSIZE)) > 0) {
+	while ((c = safe_read(STDIN_FILENO, buf, BLOCK)) > 0) {
 		fp = files;
 		do
 			fwrite(buf, 1, c, *fp);
 			/* if (opt_p && fwrite() != c && !EPIPE) bb_error_msg("..."); */
 		while (*++fp);
 	}
+	free(buf);
 	if (c < 0) {		/* Make sure read errors are signaled. */
 		retval = EXIT_FAILURE;
 	}

@@ -32,6 +32,13 @@ check_abi() {
     "${bb[@]}" rev "dist/$file.sample" | cmp - <(printf 'a\nb\ntsal')
     "${bb[@]}" base64 "dist/$file" > "dist/$file.b64"
     "${bb[@]}" base64 -d "dist/$file.b64" | cmp - "dist/$file"
+    seq 350 > "dist/$file.lines"
+    "${bb[@]}" head -q -n 80 - - < "dist/$file.lines" | cmp - <(seq 160)
+    "${bb[@]}" tee < "dist/$file.lines" | cmp - "dist/$file.lines"
+    "${bb[@]}" tr -d 0-9 < "dist/$file.lines" | cmp - <(tr -d 0-9 < "dist/$file.lines")
+    "${bb[@]}" unix2dos < "dist/$file.lines" > "dist/$file.dos"
+    "${bb[@]}" dos2unix < "dist/$file.dos" | cmp - "dist/$file.lines"
+    "${bb[@]}" tail -n 12 "dist/$file.lines" | cmp - <(seq 339 350)
     "${bb[@]}" top -b -n 2 -d 0 | grep 'PID.*COMMAND' > /dev/null
     "${bb[@]}" ls -1 module | diff - <(ls -1 module)
     "${bb[@]}" printf '%08x\n' 1993 | grep -Fx '000007c9'

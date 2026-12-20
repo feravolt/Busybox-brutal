@@ -2405,8 +2405,18 @@ static int awk_getline(rstream *rsm, var *v)
 	 * characters
 	 */
 	m = rsm->buffer;
-	if (!m)
-		m = qrealloc(m, 256, &rsm->size);
+	if (!m) {
+		struct stat st;
+		/* Reduce read calls on large regular files. Keep the original
+		 * read size for pipes, paragraph mode and regex separators. */
+		int initial = 256;
+		if (rsplitter.n.info != TI_REGEXP && (char)rsplitter.n.info
+		 && fstat(fileno(rsm->F), &st) == 0 && S_ISREG(st.st_mode)
+		 && st.st_size >= 16384
+		)
+			initial = 8192;
+		m = qrealloc(m, initial, &rsm->size);
+	}
 	p = rsm->pos;
 	rp = 0;
 	pp = 0;

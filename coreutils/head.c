@@ -60,6 +60,41 @@ print_first_N(FILE *fp, unsigned long count, bool count_bytes)
 #if !ENABLE_FEATURE_FANCY_HEAD
 	const int count_bytes = 0;
 #endif
+	struct stat st;
+
+	/* Keep short requests and nonseekable streams on the byte path.
+	 * A second "-" must resume exactly after the last requested line. */
+	if (count >= 64 && fstat(fileno(fp), &st) == 0
+	 && S_ISREG(st.st_mode) && st.st_size > 0
+	) {
+		enum { BLOCK = 16384 };
+		char *buf = xmalloc(BLOCK);
+
+		while (count) {
+			size_t n = fread(buf, 1, count_bytes && count < BLOCK ? count : BLOCK, fp);
+			size_t len = n;
+			if (!n)
+				break;
+			if (count_bytes) {
+				count -= n;
+			} else {
+				char *p = buf;
+				while ((p = memchr(p, '\n', buf + n - p)) != NULL) {
+					p++;
+					if (!--count) {
+						len = p - buf;
+						if (fp == stdin && len < n && fseeko(fp, -(off_t)(n - len), SEEK_CUR))
+							bb_simple_perror_msg_and_die("seek");
+						break;
+					}
+				}
+			}
+			if (fwrite(buf, 1, len, stdout) != len)
+				break;
+		}
+		free(buf);
+		return;
+	}
 	while (count) {
 		int c = getc(fp);
 		if (c == EOF)
