@@ -19,7 +19,7 @@ from time import perf_counter_ns
 import zipfile
 
 
-def fixtures():
+def fixtures(previous):
     line = b"head\ttext pattern abcd 1234567890 0123456789\tcolumns end\n"
     text = line * 32768
     Path("text").write_bytes(text)
@@ -30,10 +30,13 @@ def fixtures():
     Path("other").write_bytes(text[:-5] + b"END!\n")
     Path("copy").write_bytes(text)
     Path("dups").write_bytes(b"".join(f"{i:06d}\tword\n".encode() * 3 for i in range(16000)))
-    Path("numbers").write_bytes(b"".join(f"{i % 1021:04d}\t{line.decode()}".encode() for i in range(32768)))
+    Path("numbers").write_bytes(b"".join(f"{i % 1021:04d}\t".encode() + line for i in range(32768)))
     Path("graph").write_bytes(b"".join(f"{i} {i+1}\n".encode() for i in range(500)))
     Path("math").write_text("17*42+11\n" * 3000)
+    Path("lzop").write_bytes(sp.check_output(["busybox", "lzop", "-c", "small"], executable=previous))
     Path("empty").touch()
+    Path("records").write_bytes(b"")
+    Path("msg").write_text("Subject: benchmark\nContent-type: text/plain\n\nsample\n")
     Path("stamp").touch()
     Path("gz").write_bytes(gzip.compress(text, mtime=0))
     Path("bz").write_bytes(bz2.compress(text))
@@ -111,7 +114,7 @@ def workloads():
         "numbers": ["sort", "sort -u", "sort -k1,1", "sort -n"],
         "dups": ["uniq -d", "uniq -c", "uniq -u"],
         "small": ["hexdump -C", "hd", "xxd", "od -tx1", "bzip2 -c", "lzop -c"],
-        "bin": ["strings -n 8", "tr -dc a-z", "wc -cm", "cat -v"],
+        "lzop": ["lzopcat", "unlzop -c"], "bin": ["strings -n 8", "tr -dc a-z", "wc -cm", "cat -v"],
         "text": ["dd bs=65536", "grep -F pattern", "grep -v absent", "grep -c ^head",
                  "sed s/abcd/xy/", "awk {print($1)}"],
         "dos": ["dos2unix"], "math": ["bc"], "graph": ["tsort"],
@@ -123,6 +126,8 @@ def workloads():
         for command in commands:
             yield command.split(), source, 0, False
     for shell in ("sh", "ash", "hush", "bash"):
+        yield [shell, "-c", "for i in " + ("x " * 2500) + "; do [ 10 -lt 11 ]; done"], "empty", 0, False
+        yield [shell, "-c", "for i in " + ("x " * 2500) + "; do :; done"], "empty", 0, False
         yield [shell, "-c", "i=0; while [ $i -lt 2500 ]; do i=$((i+1)); done; echo $i"], "empty", 0, False
     yield ["sed", r"s/\(.*\) pattern/\1=/"], "small", 0, False
     yield ["awk", "{s+=length($0)} END {print s}"], "text", 0, False
@@ -142,7 +147,7 @@ def workloads():
         hostname
         pwd
         id -u
-        groups
+        groups root
         whoami
         env
         nice /bin/true
@@ -155,7 +160,7 @@ def workloads():
         usleep 1
         sleep 0
         expr 123 + 456
-        dc 9 8 + p
+        dc -e9p
         seq 1 100000
         factor 360
         dirname tree/test
@@ -175,7 +180,7 @@ def workloads():
         paste text copy
         unzip -p z.zip
         file text z.zip a.tar
-        run-parts -t tree
+        run-parts --list tree
         runlevel login
         getenforce
         sestatus
@@ -208,10 +213,27 @@ def workloads():
         if args[0] in ("[", "[[", "test"):
             args += ["-s", "text"] + ([] if args[0] == "test" else ["]" * len(args[0])])
         yield args, "empty", 0, False
+    for cmd in (
+        "bbconfig", "fsync stamp", "setfattr -n user.hello -v abc stamp", "chgrp 0 stamp",
+        "lsblk", "lsusb", "lspci", "lsscsi", "mount", "acpi", "ipcs -q",
+        "sysctl kernel.ostype", "selinuxenabled",
+        "last -f records", "who records", "w records", "users records", "mknod node p",
+        "pipe_progress", "shred -n 0 -z victim", "nohup /bin/true", "softlimit /bin/true",
+        "prlimit -p 1", "ionice -p 1", "uclampset -p 1", "ts -s", "reformime -i",
+        "envuidgid root /bin/true", "httpd -d hello%20there",
+        "mktemp -d dir.XXXXXX", "killall -l", "setarch linux64 /bin/true",
+    ):
+        args = cmd.split()
+        name = args[0]
+        if name == "chgrp":
+            args[1] = str(os.getgid())
+        source = {"ts": "small", "reformime": "msg", "pipe_progress": "text"}.get(name, "empty")
+        yield args, source, int(name == "selinuxenabled"), name in (
+            "bbconfig", "mount", "lsblk", "acpi", "prlimit", "ts", "mktemp", "ipcs", "uclampset")
     for name in ("false", "tty"):
         yield [name], "empty", 1, False
     for command in ("ps", "minips", "free", "uptime", "vmstat", "df .", "uuidgen", "shuf -i 1-30000",
-                    "lsmod", "iostat", "top -b -n 1", "pmap 1", "pwdx 1", "ps -A"):
+                    "lsmod", "iostat", "top -b -n 1", "pwdx 1", "ps -A"):
         yield command.split(), "empty", 0, True
     for command in (
         "readelf -a /bin/true", "ar t tiny.a", "dpkg-deb -c pkg.deb",
@@ -228,14 +250,14 @@ def workloads():
     ):
         args = command.split()
         name = args[0]
-        source = {"cpio": "carchive", "xargs": "files", "ed": "edcmd", "patch": "p.diff"}.get(name, "empty")
+        source = {"xargs": "files", "ed": "edcmd", "patch": "p.diff"}.get(name, "empty")
         status = 1 if name in ("pidof", "pgrep") else 0
         yield args, source, status, name in ("mktemp", "pstree", "mpstat", "chrt", "taskset")
 
 
 def reset(args):
     name = args[0]
-    if name in ("mv", "rm", "unlink"):
+    if name in ("mv", "rm", "unlink", "shred"):
         Path("victim").touch()
     if name == "rmdir":
         Path("folder").mkdir(exist_ok=True)
@@ -243,7 +265,7 @@ def reset(args):
         path = Path("folder2")
         if path.exists():
             path.rmdir()
-    for filename in {"link": ["hardlink"], "mkfifo": ["fifo"], "cp": ["out"],
+    for filename in {"mknod": ["node"], "link": ["hardlink"], "mkfifo": ["fifo"], "cp": ["out"],
                      "install": ["out"], "mv": ["moved"], "ln": ["sym"]}.get(name, ()):
         Path(filename).unlink(missing_ok=True)
 
@@ -290,7 +312,7 @@ def measure(paths, args, stream, rounds, status):
     def sample(path):
         reset(args)
         start = perf_counter_ns()
-        proc = run(path, args, stream, sp.DEVNULL)
+        proc = run(path, args, stream, sp.PIPE if args[0] == "printf" else sp.DEVNULL)
         elapsed = perf_counter_ns() - start
         if status is not None and proc.returncode != status:
             raise RuntimeError(f"unexpected exit {proc.returncode}")
@@ -349,7 +371,7 @@ def main():
     with tempfile.TemporaryDirectory() as basedir:
         os.chdir(basedir)
         try:
-            fixtures()
+            fixtures(paths[0])
             names = set(command_lists[0])
             cases = list(workloads())
             if not opts.only:
@@ -362,6 +384,7 @@ def main():
                 label = " ".join(args[:2] if len(args) > 20 else args)
                 if source != "empty" and args[0] != "--help":
                     label += " <" + source
+                label = label.replace("x " * 2500, "x... ")
                 try:
                     signal.alarm(45)
                     result = investigate(paths, args, source, status, volatile,
