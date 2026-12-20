@@ -19,6 +19,19 @@ check_abi() {
         printf abc | "${bb[@]}" "$tool" | diff - <(printf abc | "$tool")
     done
     "${bb[@]}" :
+    # Record boundaries, overlapping ranges, backreferences and carry
+    # between blocks must survive the fast paths in the Android builds.
+    printf 'b\0a\0' | "${bb[@]}" sort -z | cmp - <(printf 'a\0b\0')
+    printf 'ab\n\0x' | "${bb[@]}" wc -lc | grep -Ex '[[:space:]]*1[[:space:]]+5'
+    printf 'abcdefgh\n' | "${bb[@]}" cut -b 2-4,3-6,8 -O : | grep -Fx 'bcdef:h'
+    printf 'a::c:d\n' | "${bb[@]}" cut -d : -f 1-3 | grep -Fx 'a::c'
+    printf '1:2:3\n' | "${bb[@]}" cut -D -d : -f 3,1 | grep -Fx '3:1'
+    printf 'a\0bb\n' | "${bb[@]}" awk '{print length($0)}' | diff - <(printf '1\n2\n')
+    printf 'ab\n' | "${bb[@]}" sed 's/\(.\)/<&\1>/g' | grep -Fx '<aa><bb>'
+    printf '%065537d' 0 | "${bb[@]}" tr -s 0 | cmp - <(printf 0)
+    printf 'CAZ\0' | "${bb[@]}" tr A-Z a-z | cmp - <(printf 'caz\0')
+    printf 'abcde' | "${bb[@]}" base64 -w 3 | diff - <(printf 'YWJ\njZG\nU=\n')
+    printf 'foo' | "${bb[@]}" base32 -w 0 | cmp - <(printf 'MZXW6===')
     printf 'one two three\n' | "${bb[@]}" fmt -w 8 | diff - <(printf 'one two\nthree\n')
     printf abc | "${bb[@]}" iconv -f UTF-8 -t UTF-8 | diff - <(printf abc)
     "${bb[@]}" readelf -h "dist/$file" | grep -F 'ELF'

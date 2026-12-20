@@ -14,7 +14,7 @@ from time import perf_counter_ns
 def invoke(path, args, source=None, stdout=sp.PIPE):
     # Both releases must see the same argv[0] and input file names.
     return sp.run(["busybox", *args], executable=path, stdin=source, stdout=stdout,
-                  stderr=sp.PIPE, timeout=30, env={**os.environ, "LC_ALL": "C"})
+                  stderr=sp.PIPE, timeout=30)
 
 
 def check(paths, args, source=None, help_text=False):
@@ -58,6 +58,9 @@ def compare(paths):
                      ["sed", r"s/\(xxx\)/\1&\1/g"], ["sed", r"s/x*/y/g"],
                      ["sed", "s/x/y/2"], ["sort", "-u"], ["sort", "-s", "-k1"]):
             check(paths, args, data)
+        for opts in (["-dc", "a-z"], ["-d", "x"], ["-s", "x"], ["-ds", "a-z", "0-9"],
+                     ["-cs", "a-z", "X"], [r"\000-\377", "abc"], ["a-z", "A-Z"]):
+            check(paths, ["tr", *opts], data)
         for applet in ("base64", "base32"):
             for col in (0, 1, 3, 76, 640, 768, 9999):
                 check(paths, [applet, "-w", str(col)], data)
@@ -108,6 +111,9 @@ if __name__ == "__main__":
     parser.add_argument("current", type=Path)
     parser.add_argument("--rounds", type=int, default=11)
     opts = parser.parse_args()
+    if opts.rounds < 0:
+        parser.error("--rounds must be non-negative")
+    os.environ["LC_ALL"] = "C"
     pair = [opts.previous.resolve(), opts.current.resolve()]
     compare(pair)
     if opts.rounds:

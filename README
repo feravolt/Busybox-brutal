@@ -3,7 +3,7 @@ Brutal Busybox for Android
 
 The Android BusyBox workflow builds a single Magisk / KernelSU Next module.
 Open Actions > Android BusyBox, select a successful run, and download
-Brutal_busybox_v1.39.0.2_feravolt_multiarch.zip. Install the ZIP directly
+Brutal_busybox_v1.39.0.3_feravolt_multiarch.zip. Install the ZIP directly
 from your module manager and reboot. The bin-* artifacts are intermediate
 builds. System mounting must be enabled in the manager.
 
@@ -70,6 +70,20 @@ ZIP go to dist/. Each build uses full LTO, Polly, section garbage
 collection and safe identical code folding for BusyBox. Strict aliasing
 and fast-math assumptions are disabled. Toybox is linked into the same
 static executable with a separate symbol namespace.
+
+The Android profiles favor speed over executable size. Both dispatchers
+are built with -O3. BusyBox uses loop unrolling, 16-byte loop alignment,
+a direct index of applet name offsets, uncompressed help and a 64 KiB
+fallback copy buffer. The minimum CPU requirements are unchanged.
+
+To compare two executable Android builds on a matching Linux CPU, run
+
+    python3 scripts/android/bench.py /path/to/old /path/to/new
+
+The script compares command inventories, help and sample outputs before
+timing selected workloads. It alternates the binaries and prints median
+elapsed time per invocation, including process startup. Use --rounds 0
+to run just the compatibility checks. Results depend on CPU and kernel.
 
 The QEMU tests compare the full command inventory, run both shells, check
 digests, text and ELF tools, test SELinux status and file context lookup,
