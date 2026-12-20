@@ -76,7 +76,7 @@ ls avoids per-entry metadata queries for plain name listings. top reads
 less process data for its initial CPU sample. tail scans regular files
 backwards. base64, base32, head, tee, cmp, dos2unix and unix2dos use
 larger blocks. Record handling and shell updates cover awk, cut, grep,
-paste, rev, tr and integer comparisons in scripts.
+fold, paste, rev, tr, uniq and integer comparisons in scripts.
 
 Building from source
 --------------------
