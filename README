@@ -1,6 +1,28 @@
 Brutal Busybox for Android
 ==========================
 
+Версия 1.39.0.4
+---------------
+
+Один ZIP для Magisk и KernelSU Next. Установщик выбирает архитектуру
+и сохраняет системные ссылки su и toybox. Цели сборки для ARMv7 и x86
+соответствуют Android 7 (API 24), для ARM64 и x86-64 — Android 17 (API 37).
+
+• 469 команд. Сохранены ключи исходных 410, добавлены ещё 59 из BusyBox
+  и Android Toybox. Шесть команд SELinux взяты из AOSP Toybox.
+• Обновлены исходники BusyBox 1.39, патчи для Bionic, оболочки и работа
+  с модулями ядра. Сборки используют NDK r30, Clang -O3, LTO и Polly.
+• Ускорены ls, base64, tail, head, cmp и обработка текста. В top меньше
+  обращений к /proc. Интервал измерения загрузки CPU сохранён.
+• GitHub Actions собирает и проверяет четыре архитектуры через QEMU.
+  В patches/ лежат отдельные патчи, порядок применения и проверка серии.
+
+Автор публикует сборки на 4PDA
+https://4pda.to/forum/index.php?showtopic=915158&st=100#entry95475185
+
+Download and install
+--------------------
+
 The Android BusyBox workflow builds a single Magisk / KernelSU Next module.
 Open Actions > Android BusyBox, select a successful run, and download
 Brutal_busybox_v1.39.0.4_feravolt_multiarch.zip. Install the ZIP directly
@@ -47,6 +69,15 @@ for GPIO, devfs and SELinux booleans need the corresponding interfaces.
 The module does not create login records or change SELinux policy at
 installation.
 
+Performance changes in 1.39.0.4
+-------------------------------
+
+ls avoids per-entry metadata queries for plain name listings. top reads
+less process data for its initial CPU sample. tail scans regular files
+backwards. base64, base32, head, tee, cmp, dos2unix and unix2dos use
+larger blocks. Record handling and shell updates cover awk, cut, grep,
+paste, rev, tr and integer comparisons in scripts.
+
 Building from source
 --------------------
 
@@ -79,23 +110,30 @@ fallback copy buffer. The minimum CPU requirements are unchanged.
 To compare two executable Android builds on a matching Linux CPU, run
 
     python3 scripts/android/bench.py /path/to/old /path/to/new
+    python3 scripts/android/bench-suite.py /path/to/old /path/to/new
 
-The script compares command inventories, help and sample outputs before
-timing selected workloads. It alternates the binaries and prints median
-elapsed time per invocation, including process startup. Use --rounds 0
-to run just the compatibility checks. Results depend on CPU and kernel.
+The first script compares inventories, help and sample outputs before
+timing common commands. The second runs a wider set of workloads and
+reports CPU and wall times in microseconds. Help timing is separate.
+Use --only top ls base64 tail with bench-suite.py to select commands.
+Both scripts accept --rounds 0 for compatibility checks alone. Results
+include process startup and depend on CPU, storage and kernel.
 
 The QEMU tests compare the full command inventory, run both shells, check
 digests, text and ELF tools, test SELinux status and file context lookup,
 read a sample login record and simulate module installation. Test mounting,
 policy changes and rebooting separately on an Android device.
 
-This tree includes the Android changes directly. No patch series needs
-to be applied before building. The upstream development source is
-https://git.busybox.net/busybox/ (master). To review the Android changes
-against the imported 1.39 development snapshot, run
+Android patches
+---------------
 
-    git diff 2f228591fce684273a0210f85a24394e22447f77 HEAD
+The tree already includes the Android changes on top of BusyBox master
+at https://git.busybox.net/busybox/ (2f228591f). See patches/series for
+the ordered patches and patches/README.md for the old patch numbers.
+To verify the full series and review the source delta in a full clone, run
+
+    python3 patches/export.py --check
+    git diff "$(cat patches/base-commit)" HEAD -- . ':(exclude)patches'
 
 Upstream BusyBox README
 -----------------------
