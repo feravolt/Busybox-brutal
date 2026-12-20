@@ -1,5 +1,5 @@
 /* Declarations for static Bionic. No modifications to upstream source files. */
-#ifdef __ANDROID__
+#if defined(__ANDROID__) && !defined(__ASSEMBLER__)
 #include <signal.h>
 #include <string.h>
 #include <glob.h>
