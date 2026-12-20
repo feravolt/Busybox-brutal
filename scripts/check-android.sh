@@ -26,6 +26,9 @@ check_abi() {
     "${bb[@]}" hostid | grep -Ex '[0-9a-f]{8}'
     # Only query status and help. Never load policies or relabel the host.
     "${bb[@]}" getenforce | grep -Ex 'Disabled|Enforcing|Permissive'
+    "${bb[@]}" sestatus | grep -F 'SELinux status'
+    printf '/sample u:object_r:system_file:s0\n' > "dist/$file.contexts"
+    "${bb[@]}" matchpathcon -n -f "dist/$file.contexts" /sample | grep -Fx 'u:object_r:system_file:s0'
     for tool in chcon getenforce load_policy restorecon runcon setenforce; do
         "${bb[@]}" --help "$tool" | grep -F "usage: $tool"
     done

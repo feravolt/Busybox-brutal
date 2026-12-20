@@ -27,6 +27,10 @@
 //usage:     "\n	-V	Verify file context on disk matches defaults"
 
 #include "libbb.h"
+#if ENABLE_ANDROID_TOYBOX
+# include <selinux/android.h>
+# include <selinux/label.h>
+#endif
 
 static int print_matchpathcon(char *path, int noprint)
 {
@@ -67,6 +71,45 @@ int matchpathcon_main(int argc UNUSED_PARAM, char **argv)
 	);
 	argv += optind;
 
+#if ENABLE_ANDROID_TOYBOX
+	/* The platform merges contexts from several partitions. The optional
+	 * prefix is only a loading optimization for the single-file backend. */
+	if (!(opts & OPT_FCONTEXT)) {
+		struct selabel_handle *handle = selinux_android_file_context_handle();
+
+		if (!handle)
+			bb_simple_perror_msg_and_die("Android file contexts");
+		while ((path = *argv++) != NULL) {
+			char *expected, *actual;
+			struct stat st;
+			mode_t mode = lstat(path, &st) == 0 ? st.st_mode : 0;
+
+			if (selabel_lookup_raw(handle, &expected, path, mode) < 0) {
+				bb_perror_msg("%s", path);
+				error = 1;
+				continue;
+			}
+			if (!(opts & OPT_VERIFY)) {
+				if (!(opts & OPT_NOT_PRINT))
+					printf("%s\t", path);
+				puts(expected);
+			} else if (lgetfilecon_raw(path, &actual) < 0) {
+				bb_perror_msg("%s", path);
+				error = 1;
+			} else {
+				if (strcmp(actual, expected) == 0)
+					printf("%s verified\n", path);
+				else {
+					printf("%s has context %s, should be %s\n", path, actual, expected);
+					error = 1;
+				}
+				freecon(actual);
+			}
+			freecon(expected);
+		}
+		return error;
+	}
+#endif
 	if (opts & OPT_NOT_TRANS) {
 		set_matchpathcon_flags(MATCHPATHCON_NOTRANS);
 	}

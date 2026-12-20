@@ -164,7 +164,9 @@ int sestatus_main(int argc, char **argv) MAIN_EXTERNALLY_VISIBLE;
 int sestatus_main(int argc UNUSED_PARAM, char **argv)
 {
 	unsigned opts;
+#if !ENABLE_ANDROID_TOYBOX
 	const char *pol_path;
+#endif
 	int rc;
 
 	opts = getopt32(argv, "^" "vb" "\0" "=0"/*no arguments*/);
@@ -176,6 +178,10 @@ int sestatus_main(int argc UNUSED_PARAM, char **argv)
 	printf(COL_FMT "%s\n", "SELinux status:",
 	       rc == 1 ? "enabled" : "disabled");
 
+#if ENABLE_ANDROID_TOYBOX
+	if (rc == 0)
+		return 0;
+#endif
 	/* SELinuxfs mount: line */
 	if (!selinux_mnt)
 		goto error;
@@ -189,24 +195,29 @@ int sestatus_main(int argc UNUSED_PARAM, char **argv)
 	printf(COL_FMT "%s\n", "Current mode:",
 	       rc == 0 ? "permissive" : "enforcing");
 
+#if !ENABLE_ANDROID_TOYBOX
+	/* Android does not use /etc/selinux/config. */
 	/* Mode from config file: line */
 	if (selinux_getenforcemode(&rc) != 0)
 		goto error;
 	printf(COL_FMT "%s\n", "Mode from config file:",
 	       rc < 0 ? "disabled" : (rc == 0 ? "permissive" : "enforcing"));
 
+#endif
 	/* Policy version: line */
 	rc = security_policyvers();
 	if (rc < 0)
 		goto error;
 	printf(COL_FMT "%u\n", "Policy version:", rc);
 
+#if !ENABLE_ANDROID_TOYBOX
 	/* Policy from config file: line */
 	pol_path = selinux_policy_root();
 	if (!pol_path)
 		goto error;
 	printf(COL_FMT "%s\n", "Policy from config file:",
 	       bb_basename(pol_path));
+#endif
 
 	if (opts & OPT_BOOLEAN)
 		display_boolean();

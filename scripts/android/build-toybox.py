@@ -52,6 +52,10 @@ def configure(toy, out):
             continue
         device.add(match[2])
         if match[2] in needed:
+            # ':' normally only runs inside the Toybox shell. BusyBox also
+            # exposes it as a directly invocable applet.
+            if match[2] == ":":
+                line = line.replace("TOYFLAG_NOFORK", "TOYFLAG_MAYFORK")
             table.append(line)
     if needed - device:
         raise ValueError(f"Missing Toybox commands: {needed - device}")
@@ -83,7 +87,9 @@ def build(target, directory):
         compiler = "clang++" if source.suffix == ".cpp" else "clang"
         tasks.append([compiler, *flags, *extra, "-c", source, "-o", obj])
 
-    toyflags = ["-I" + str(out), "-I" + str(toy), "-I" + str(toy / "android/device")]
+    # AOSP's peek_le() reads binary data through plain char pointers.
+    # Signed char would sign-extend ELF fields on x86 and x86-64.
+    toyflags = ["-funsigned-char", '-DTOYBOX_VENDOR="-android"', "-I" + str(out), "-I" + str(toy), "-I" + str(toy / "android/device")]
     add(toy / "main.c", toyflags + ["-Dmain=brutal_toybox_entry"], toys)
     for name in re.findall(r'"(lib/\w+\.c)"', (toy / "Android.bp").read_text()):
         add(toy / name, toyflags, toys)
