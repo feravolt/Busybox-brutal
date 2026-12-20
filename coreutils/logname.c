@@ -44,14 +44,23 @@
 int logname_main(int argc, char **argv) MAIN_EXTERNALLY_VISIBLE;
 int logname_main(int argc UNUSED_PARAM, char **argv UNUSED_PARAM)
 {
+#if defined(__ANDROID__) && __ANDROID_API__ < 28
+	const char *buf;
+#else
 	char buf[64];
+#endif
 
 	if (argv[1]) {
 		bb_show_usage();
 	}
 
+#if defined(__ANDROID__) && __ANDROID_API__ < 28
+	buf = getlogin();
+	if (buf) {
+#else
 	/* Using _r function - avoid pulling in static buffer from libc */
 	if (getlogin_r(buf, sizeof(buf)) == 0) {
+#endif
 		puts(buf);
 		return fflush_all();
 	}

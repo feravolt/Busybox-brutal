@@ -84,8 +84,6 @@ struct globals {
 	rpm_index *mytags;
 	int tagcount;
 	unsigned mapsize;
-//	IF_VARIABLE_ARCH_PAGESIZE(unsigned pagesize;)
-//#define G_pagesize cached_pagesize(G.pagesize)
 } FIX_ALIASING;
 #define G (*(struct globals*)bb_common_bufsiz1)
 #define INIT_G() do { setup_common_bufsiz(); } while (0)
@@ -412,7 +410,6 @@ int rpm_main(int argc, char **argv)
 	int opt, func = 0;
 
 	INIT_G();
-	INIT_PAGESIZE(G.pagesize);
 
 	while ((opt = getopt(argc, argv, "iqpldc")) != -1) {
 		switch (opt) {
@@ -579,7 +576,6 @@ int rpm2cpio_main(int argc UNUSED_PARAM, char **argv)
 	int rpm_fd;
 
 	INIT_G();
-	INIT_PAGESIZE(G.pagesize);
 
 	rpm_fd = rpm_gettags(argv[1]);
 

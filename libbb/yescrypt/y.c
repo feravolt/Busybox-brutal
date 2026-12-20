@@ -9,6 +9,11 @@
 
 #include "libbb.h"
 
+#ifdef __ANDROID__
+/* Bionic provides an inline implementation for API levels below 34. */
+# define explicit_bzero(p, n) ((void)memset_explicit((p), 0, (n)))
+#endif
+
 #define YESCRYPT_INTERNAL
 #include "alg-yescrypt.h"
 #include "alg-sha256.c"

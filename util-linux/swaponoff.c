@@ -75,6 +75,10 @@
 #include "libbb.h"
 #include "common_bufsiz.h"
 #include <mntent.h>
+#if defined(__ANDROID__) && __ANDROID_API__ < 26
+/* Provided by libbb/mntent_r.c on older Android. */
+extern char *hasmntopt(const struct mntent *, const char *);
+#endif
 #ifndef __BIONIC__
 # include <sys/swap.h>
 #endif
@@ -243,16 +247,12 @@ static int do_em_all_in_fstab(void)
 			/* swapon -a should ignore entries with noauto,
 			 * but swapoff -a should process them
 			 */
-			if (do_swapoff
-#ifdef MNTOPT_NOAUTO
-			|| hasmntopt(m, MNTOPT_NOAUTO) == NULL
-#endif
-			) {
+			if (do_swapoff || hasmntopt(m, MNTOPT_NOAUTO) == NULL) {
 				/* each swap space might have different flags */
 				/* save global flags for the next round */
 				save_g_flags();
 				if (ENABLE_FEATURE_SWAPON_DISCARD) {
-					char *p = (char *)hasmntopt(m, "discard");
+					char *p = hasmntopt(m, "discard");
 					if (p) {
 						/* move to '=' or to end of string */
 						p += 7;
@@ -260,7 +260,7 @@ static int do_em_all_in_fstab(void)
 					}
 				}
 				if (ENABLE_FEATURE_SWAPON_PRI) {
-					char *p = (char *)hasmntopt(m, "pri");
+					char *p = hasmntopt(m, "pri");
 					if (p) {
 						set_priority_flag(p + 4);
 					}
