@@ -101,6 +101,30 @@ static void paste_files_separate(FILE** files, char* delims, int del_cnt)
 	for (i = 0; files[i]; ++i) {
 		int del_idx = 0;
 
+		/* Serial mode drains each file through EOF. Put the delimiter
+		 * before the next record so the previous buffer can be reused. */
+		if (bb_regular_input(files[i])) {
+			struct bb_record_reader reader = { 0 };
+			bool first = true;
+
+			while ((line = bb_next_record(&reader, files[i])) != NULL) {
+				if (!first) {
+					delim = delims[del_idx++];
+					if (del_idx == del_cnt)
+						del_idx = 0;
+					if (delim)
+						fputc(delim, stdout);
+				}
+				fputs_stdout(line);
+				first = false;
+			}
+			if (!first)
+				fputc('\n', stdout);
+			free(reader.buf);
+			fclose_if_not_stdin(files[i]);
+			continue;
+		}
+
 		line = NULL;
 		while ((next_line = xmalloc_fgetline(files[i])) != NULL) {
 			if (line) {

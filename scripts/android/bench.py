@@ -68,6 +68,11 @@ def compare(paths):
                     ["head", "-c", "16385"], ["tail", "-n", "64"], ["tail", "-n", "0"],
                     ["tee"], ["unix2dos"], ["dos2unix"], ["grep", "-aFc", "x"]):
             check(paths, cmd, data)
+        for args in (["fold", "-w", "24"], ["fold", "-bs", "-w", "8"], ["fold", "-w", "1"],
+                     ["uniq", "-c"], ["uniq", "-if", "1"], ["uniq", "-w", "0"],
+                     ["uniq", "-dz"], ["uniq", "-us", "2"], ["paste", "-s"],
+                     ["paste", "-sd", r":\0\n", "-", "-"]):
+            check(paths, args, data)
         for size in (479, 480, 481, 15359, 15360, 15361):
             data.seek(0)
             data.truncate()

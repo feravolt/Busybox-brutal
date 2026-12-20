@@ -332,14 +332,22 @@ int tr_main(int argc UNUSED_PARAM, char **argv)
 			for (in_index = 0; in_index < (size_t)read_chars; in_index++)
 				str2[in_index] = vector[(unsigned char)str1[in_index]];
 			out_index = read_chars;
-		} else if (!(opts & TR_OPT_squeeze_reps) && !str2_length) {
-			/* Deletion only. A discarded byte is overwritten by the
-			 * next survivor. No translation table or carry is needed. */
+		} else if (!(opts & TR_OPT_squeeze_reps)) {
+			/* Deletion only. All bytes that could be mapped are deleted. */
 			out_index = 0;
 			for (in_index = 0; in_index < (size_t)read_chars; in_index++) {
 				c = str1[in_index];
-				str2[out_index] = c;
-				out_index += !invec[c];
+				if (!invec[c])
+					str2[out_index++] = c;
+			}
+		} else if (!(opts & TR_OPT_delete) && !*argv) {
+			/* Squeeze without translation. Carry last across reads. */
+			out_index = 0;
+			for (in_index = 0; in_index < (size_t)read_chars; in_index++) {
+				c = str1[in_index];
+				if (last != c || !invec[c])
+					str2[out_index++] = c;
+				last = c;
 			}
 		} else {
 			out_index = 0;

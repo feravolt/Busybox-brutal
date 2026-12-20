@@ -32,6 +32,12 @@ check_abi() {
     "${bb[@]}" rev "dist/$file.sample" | cmp - <(printf 'a\nb\ntsal')
     "${bb[@]}" base64 "dist/$file" > "dist/$file.b64"
     "${bb[@]}" base64 -d "dist/$file.b64" | cmp - "dist/$file"
+    printf 'a\nb\nb\n\0tail' > "dist/$file.groups"
+    "${bb[@]}" paste -sd : "dist/$file.groups" | cmp - <(printf 'a:b:b::tail\n')
+    "${bb[@]}" uniq -d "dist/$file.groups" | cmp - <(printf 'b\n')
+    printf 'a\nb\nb\n' | "${bb[@]}" uniq -d | cmp - <(printf 'b\n')
+    printf 'abc\tdef\n' | "${bb[@]}" fold -b -w 4 | cmp - <(printf 'abc\t\ndef\n')
+    printf 'abc\ndef\n' | "${bb[@]}" paste -sd : - | cmp - <(printf 'abc:def\n')
     seq 350 > "dist/$file.lines"
     "${bb[@]}" head -q -n 80 - - < "dist/$file.lines" | cmp - <(seq 160)
     "${bb[@]}" tee < "dist/$file.lines" | cmp - "dist/$file.lines"
