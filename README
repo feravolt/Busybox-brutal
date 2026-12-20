@@ -12,6 +12,8 @@ Brutal Busybox for Android
   и Android Toybox. Шесть команд SELinux взяты из AOSP Toybox.
 • Обновлены исходники BusyBox 1.39, патчи для Bionic, оболочки и работа
   с модулями ядра. Сборки используют NDK r30, Clang -O3, LTO и Polly.
+• В libbb восстановлены пять файлов для SHA на x86 и x86-64.
+  Исправлен вызов аппаратных функций SHA в 32-битной сборке x86.
 • Ускорены ls, base64, tail, head, cmp и обработка текста. В top меньше
   обращений к /proc. Интервал измерения загрузки CPU сохранён.
 • GitHub Actions собирает и проверяет четыре архитектуры через QEMU.
@@ -24,7 +26,9 @@ Download and install
 --------------------
 
 The Android BusyBox workflow builds a single Magisk / KernelSU Next module.
-Open Actions > Android BusyBox, select a successful run, and download
+https://github.com/feravolt/Busybox-brutal/actions/workflows/android.yml
+
+Select a successful master run and download
 Brutal_busybox_v1.39.0.4_feravolt_multiarch.zip. Install the ZIP directly
 from your module manager and reboot. The bin-* artifacts are intermediate
 builds. System mounting must be enabled in the manager.
@@ -68,6 +72,9 @@ on the device. For example, who and last need login records, and commands
 for GPIO, devfs and SELinux booleans need the corresponding interfaces.
 The module does not create login records or change SELinux policy at
 installation.
+
+All five x86 SHA assembly files are present in libbb. The 32-bit x86
+build uses the Android calling convention for SHA hardware acceleration.
 
 Performance changes in 1.39.0.4
 -------------------------------
