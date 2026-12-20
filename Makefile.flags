@@ -175,7 +175,7 @@ endif
 ifeq ($(CONFIG_ANDROID_TOYBOX),y)
 CPPFLAGS += -I$(srctree)/build/android-src/selinux/libselinux/include
 LDFLAGS += -L$(objtree)
-LDLIBS += brutaltoys c++_static c++abi z
+LDLIBS += brutaltoys
 endif
 
 ifeq ($(CONFIG_SELINUX),y)

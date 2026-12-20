@@ -58,7 +58,9 @@ def configure(toy, out):
     (out / "generated").mkdir(exist_ok=True)
     (out / "generated/config.h").write_text(cfg)
     (out / "generated/newtoys.h").write_text("\n".join(table) + "\n")
-    return device
+    expected = set((HERE / "toybox.list").read_text().splitlines())
+    if device != expected:
+        raise ValueError(f"Android device command set changed: {sorted(expected ^ device)}")
 
 
 def build(target, directory):
@@ -67,8 +69,7 @@ def build(target, directory):
     toy, sel, pcre, core = map(checkout, REVISIONS)
     sel = sel / "libselinux"
     pkg = core / "libpackagelistparser"
-    device = configure(toy, out)
-    (directory / "android-toybox.list").write_text("\n".join(sorted(device)) + "\n")
+    configure(toy, out)
     flags = [f"--target={target}", "-O2", "-ffunction-sections", "-fdata-sections",
              "-fno-strict-aliasing", "-fPIC", "-D_GNU_SOURCE", "-I" + str(HERE),
              "-I" + str(sel / "include"), "-include", HERE / "static-ndk.h"]

@@ -48,7 +48,7 @@ def main():
     if not re.fullmatch(r"v\d+(\.\d+){3}", version) or not props["versionCode"].isdigit():
         raise ValueError("Invalid module version")
     files = {}
-    for name in ("module.prop", "customize.sh", "META-INF/com/google/android/update-binary",
+    for name in ("module.prop", "customize.sh", "NOTICE", "META-INF/com/google/android/update-binary",
                  "META-INF/com/google/android/updater-script"):
         files[name] = (MODULE / name).read_bytes().replace(b"\r\n", b"\n")
     for name in ABIS:
