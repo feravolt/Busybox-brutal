@@ -26,6 +26,26 @@
 
 #include "libbb.h"
 
+#ifdef __BIONIC__
+static uint32_t gethostid(void)
+{
+	uint32_t id;
+	char name[HOST_NAME_MAX + 1];
+	struct hostent *he;
+
+	if (open_read_close("/etc/hostid", &id, sizeof(id)) == sizeof(id))
+		return id;
+	if (gethostname(name, sizeof(name)) != 0)
+		return 0;
+	name[sizeof(name) - 1] = 0;
+	he = gethostbyname(name);
+	if (!he || he->h_length != sizeof(id) || !he->h_addr_list[0])
+		return 0;
+	memcpy(&id, he->h_addr_list[0], sizeof(id));
+	return (id << 16) | (id >> 16);
+}
+#endif
+
 /* This is a NOFORK applet. Be very careful! */
 
 int hostid_main(int argc, char **argv) MAIN_EXTERNALLY_VISIBLE;

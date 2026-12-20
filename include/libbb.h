@@ -110,12 +110,28 @@
 #  define updwtmpx updwtmp
 #  define _PATH_UTMPX _PATH_UTMP
 # else
-#  if !defined(__FreeBSD__)
+#  if defined(__BIONIC__)
+/* Bionic utmpx has full-sized fields on both ABIs. Its utmp does not. */
+#   define _PATH_UTMPX "/var/run/utmp"
+#   define _PATH_WTMP "/var/log/wtmp"
+#  elif !defined(__FreeBSD__)
 #   include <utmp.h>
 #  else
 #   define _PATH_UTMPX "/var/run/utx.active"
 #  endif
 #  include <utmpx.h>
+#  if defined(__BIONIC__)
+#   define setutxent bb_setutxent
+#   define endutxent bb_endutxent
+#   define getutxent bb_getutxent
+#   define pututxline bb_pututxline
+void bb_setutxent(void);
+void bb_endutxent(void);
+struct utmpx *bb_getutxent(void);
+void bb_pututxline(const struct utmpx *);
+void utmpxname(const char *);
+void updwtmpx(const char *, const struct utmpx *);
+#  endif
 #  if defined _PATH_UTMP && !defined _PATH_UTMPX
 #   define _PATH_UTMPX _PATH_UTMP
 #  endif

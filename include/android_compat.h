@@ -22,6 +22,8 @@ off_t ftello(FILE *) __RENAME(ftello64);
 #  endif
 # endif
 # if __ANDROID_API__ < 26
+struct passwd;
+struct passwd *getpwent(void);
 char *hasmntopt(const struct mntent *, const char *);
 struct shmid_ds;
 struct msqid_ds;
@@ -37,6 +39,7 @@ int semctl(int, int, int, ...);
 int semop(int, struct sembuf *, size_t);
 # endif
 # if __ANDROID_API__ < 28
+int getlogin_r(char *, size_t);
 ssize_t getrandom(void *, size_t, unsigned int);
 # endif
 # if __ANDROID_API__ < 34

@@ -8,6 +8,80 @@
  */
 #include "libbb.h"
 
+#ifdef __BIONIC__
+/* Bionic ships no-op login record functions. Use native struct utmpx
+ * records for the file selected by runlevel, or the usual utmp path. */
+static const char *ut_path = _PATH_UTMPX;
+static int ut_fd = -1;
+
+void bb_endutxent(void)
+{
+	if (ut_fd >= 0)
+		close(ut_fd);
+	ut_fd = -1;
+}
+
+void utmpxname(const char *path)
+{
+	bb_endutxent();
+	ut_path = path;
+}
+
+void bb_setutxent(void)
+{
+	bb_endutxent();
+	ut_fd = open(ut_path, O_RDONLY | O_CLOEXEC);
+}
+
+struct utmpx *bb_getutxent(void)
+{
+	static struct utmpx record;
+
+	if (ut_fd < 0)
+		bb_setutxent();
+	if (ut_fd < 0 || full_read(ut_fd, &record, sizeof(record)) != sizeof(record))
+		return NULL;
+	return &record;
+}
+
+static void write_record(const char *path, const struct utmpx *ut, int append)
+{
+	struct utmpx old;
+	off_t pos = 0;
+	int fd = open(path, O_CLOEXEC | O_NOFOLLOW | (append ? O_WRONLY | O_APPEND : O_RDWR));
+
+	if (fd < 0)
+		return;
+	if (lockf(fd, F_LOCK, 0) == 0) {
+		if (!append) {
+			ssize_t n;
+
+			while ((n = full_read(fd, &old, sizeof(old))) == sizeof(old)) {
+				if (old.ut_type >= INIT_PROCESS && old.ut_type <= DEAD_PROCESS
+				 && memcmp(ut->ut_id, old.ut_id, sizeof(ut->ut_id)) == 0)
+					break;
+				pos += sizeof(old);
+			}
+			if (n < 0 || lseek(fd, pos, SEEK_SET) < 0)
+				goto out;
+		}
+		full_write(fd, ut, sizeof(*ut));
+	}
+ out:
+	close(fd);
+}
+
+void bb_pututxline(const struct utmpx *ut)
+{
+	write_record(ut_path, ut, 0);
+}
+
+void updwtmpx(const char *path, const struct utmpx *ut)
+{
+	write_record(path, ut, 1);
+}
+#endif
+
 static void touch(const char *filename)
 {
 	if (access(filename, R_OK | W_OK) == -1)

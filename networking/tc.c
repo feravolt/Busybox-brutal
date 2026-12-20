@@ -231,8 +231,9 @@ static int cbq_parse_opt(int argc, char **argv, struct nlmsghdr *n)
 	return 0;
 }
 #endif
-static int cbq_print_opt(struct rtattr *opt)
+static int cbq_print_opt(struct rtattr *opt UNUSED_PARAM)
 {
+#ifdef TCA_CBQ_MAX
 	struct rtattr *tb[TCA_CBQ_MAX+1];
 	struct tc_ratespec *r = NULL;
 	struct tc_cbq_lssopt *lss = NULL;
@@ -320,6 +321,10 @@ static int cbq_print_opt(struct rtattr *opt)
 		}
 	}
  done:
+#else
+	/* New kernel headers no longer expose the legacy CBQ attributes. */
+	printf("(options for cbq)");
+#endif
 	return 0;
 }
 
