@@ -565,8 +565,6 @@ typedef unsigned smalluint;
 #  undef HAVE_GETLINE
 #  undef HAVE_STPCPY
 #  undef HAVE_STPNCPY
-# else
-#  undef HAVE_WAIT3
 # endif
 # if __ANDROID_API__ >= 21
 #  undef HAVE_WAIT3
