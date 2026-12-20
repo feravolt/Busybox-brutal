@@ -16,6 +16,8 @@ out="$root/build/upstream-$1"
 mkdir -p "$out"
 src=$(mktemp -d "$out/src.XXXXXXXX")
 export PATH="${ANDROID_NDK_HOME:?Set ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+SOURCE_DATE_EPOCH=$(git show -s --format=%ct "$base")
+export SOURCE_DATE_EPOCH
 git archive "$base" | tar -x -C "$src"
 echo "Upstream $base, $target"
 "$target-clang" --version

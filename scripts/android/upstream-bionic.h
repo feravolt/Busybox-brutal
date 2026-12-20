@@ -6,6 +6,9 @@
 #if __ANDROID_API__ < 28
 int glob(const char *, int, int (*)(const char *, int), glob_t *);
 void globfree(glob_t *);
+#else
+/* Preserve the upstream fallback without colliding with Bionic's symbol. */
+#define strchrnul bb_upstream_strchrnul
 #endif
 /* Bionic has no sigisemptyset(). */
 static inline int sigisemptyset(const sigset_t *set)
