@@ -365,18 +365,6 @@
 # include <malloc.h>   /* for malloc_trim */
 #endif
 #include <glob.h>
-#if defined(__ANDROID__) && ENABLE_STATIC && __ANDROID_API__ < 28
-int glob(const char *, int, int (*)(const char *, int), glob_t *);
-void globfree(glob_t *);
-#endif
-#ifdef __ANDROID__
-/* Bionic has no sigisemptyset(). */
-static int sigisemptyset(const sigset_t *set)
-{
-	static const sigset_t empty;
-	return memcmp(set, &empty, sizeof(*set)) == 0;
-}
-#endif
 /* #include <dmalloc.h> */
 #if ENABLE_HUSH_CASE
 # include <fnmatch.h>
@@ -389,6 +377,18 @@ static int sigisemptyset(const sigset_t *set)
 #include "shell_common.h"
 #include "math.h"
 #include "match.h"
+#if defined(__ANDROID__) && ENABLE_STATIC && __ANDROID_API__ < 28
+int glob(const char *, int, int (*)(const char *, int), glob_t *);
+void globfree(glob_t *);
+#endif
+#ifdef __ANDROID__
+/* Bionic has no sigisemptyset(). */
+static int sigisemptyset(const sigset_t *set)
+{
+	static const sigset_t empty;
+	return memcmp(set, &empty, sizeof(*set)) == 0;
+}
+#endif
 #if ENABLE_HUSH_RANDOM_SUPPORT
 # include "random.h"
 #else

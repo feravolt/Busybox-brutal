@@ -1,0 +1,12 @@
+#!/sbin/sh
+umask 022
+OUTFD=$2
+ZIPFILE=$3
+mount /data 2>/dev/null
+if [ ! -f /data/adb/magisk/util_functions.sh ]; then
+    echo "Install this ZIP from the Magisk or KernelSU Next manager."
+    exit 1
+fi
+. /data/adb/magisk/util_functions.sh
+[ "$MAGISK_VER_CODE" -ge 20400 ] || abort "! Magisk 20.4 or newer required"
+install_module

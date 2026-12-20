@@ -38,3 +38,32 @@ jobs:
           path: dist/busybox*
           if-no-files-found: error
           retention-days: 1
+
+  module:
+    runs-on: ubuntu-24.04
+    needs: build
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bin-*
+          merge-multiple: true
+          path: dist
+      - name: Run the four binaries under QEMU
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user
+          bash scripts/check-android.sh
+      - name: Package Magisk and KernelSU Next module
+        run: |
+          bash -n module/customize.sh
+          bash -n module/META-INF/com/google/android/update-binary
+          python3 scripts/package-android.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/Brutal_busybox_*.zip
+          archive: false
+          if-no-files-found: error

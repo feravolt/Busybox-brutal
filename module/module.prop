@@ -1,0 +1,6 @@
+id=busybox-brutal
+name=Brutal Busybox
+version=v1.39.0.1
+versionCode=13901
+author=FeraVolt
+description=Static BusyBox for ARMv7, ARM64, x86 and x86-64. Android NDK Clang with LTO and Polly. Based on BusyBox development sources.
