@@ -86,6 +86,9 @@ int main(int argc, char **argv)
 	if (NUM_APPLETS < 32)
 		KNOWN_APPNAME_OFFSETS = 0;
 
+	if (ENABLE_FEATURE_FAST_APPLET_LOOKUP)
+		KNOWN_APPNAME_OFFSETS = NUM_APPLETS;
+
 	qsort(applets, NUM_APPLETS, sizeof(applets[0]), cmp_name);
 
 	for (i = j = 0; i < NUM_APPLETS-1; ++i) {
@@ -116,22 +119,19 @@ int main(int argc, char **argv)
 
 	printf("#define KNOWN_APPNAME_OFFSETS %u\n\n", KNOWN_APPNAME_OFFSETS);
 	if (KNOWN_APPNAME_OFFSETS > 0) {
-		int ofs, offset[KNOWN_APPNAME_OFFSETS], index[KNOWN_APPNAME_OFFSETS];
-		for (i = 0; i < KNOWN_APPNAME_OFFSETS; i++)
-			index[i] = i * NUM_APPLETS / KNOWN_APPNAME_OFFSETS;
-		ofs = 0;
-		for (i = 0; i < NUM_APPLETS; i++) {
-			for (j = 0; j < KNOWN_APPNAME_OFFSETS; j++)
-				if (i == index[j])
-					offset[j] = ofs;
-			ofs += strlen(applets[i].name) + 1;
-		}
-		/* If the list of names is too long refuse to proceed */
-		if (ofs > 0xffff)
-			return 1;
+		size_t ofs = 0;
+		/* The sparse table omits the implicit offset of name zero. */
+		j = ENABLE_FEATURE_FAST_APPLET_LOOKUP ? 0 : 1;
 		printf("const uint16_t applet_nameofs[] ALIGN2 = {\n");
-		for (i = 1; i < KNOWN_APPNAME_OFFSETS; i++)
-			printf("%d,\n", offset[i]);
+		for (i = 0; i < NUM_APPLETS; i++) {
+			if (i == j * NUM_APPLETS / KNOWN_APPNAME_OFFSETS) {
+				printf("%u,\n", (unsigned)ofs);
+				j++;
+			}
+			ofs += strlen(applets[i].name) + 1;
+			if (ofs > 0xffff)
+				return 1;
+		}
 		printf("};\n\n");
 	}
 

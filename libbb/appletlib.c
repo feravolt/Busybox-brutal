@@ -185,6 +185,21 @@ void FAST_FUNC bb_show_usage(void)
 
 int FAST_FUNC find_applet_by_name(const char *name)
 {
+#if ENABLE_FEATURE_FAST_APPLET_LOOKUP && NUM_APPLETS > 0
+	unsigned low = 0, high = NUM_APPLETS;
+
+	while (low < high) {
+		unsigned mid = (low + high) / 2;
+		int cmp = strcmp(name, applet_names + applet_nameofs[mid]);
+		if (cmp == 0)
+			return mid;
+		if (cmp < 0)
+			high = mid;
+		else
+			low = mid + 1;
+	}
+	return -1;
+#else
 	unsigned i;
 	int j;
 	const char *p;
@@ -246,6 +261,7 @@ int FAST_FUNC find_applet_by_name(const char *name)
 		i++;
 	}
 	return -1;
+#endif
 }
 
 
@@ -860,6 +876,20 @@ int busybox_main(int argc UNUSED_PARAM, char **argv)
 	if (is_prefixed_with(argv[1], "--list")) {
 		unsigned i = 0;
 		const char *a = applet_names;
+#  if ENABLE_FEATURE_FAST_APPLET_LOOKUP
+		/* --list is also used during module installation. Emit the
+		 * packed names with one write instead of two per applet. */
+		if (!argv[1][6]) {
+			size_t len = sizeof(applet_names) - 1;
+			char *list = xmemdup(a, len);
+			for (i = 0; i < len; i++)
+				if (!list[i])
+					list[i] = '\n';
+			full_write(STDOUT_FILENO, list, len);
+			free(list);
+			return 0;
+		}
+#  endif
 		while (*a) {
 #  if ENABLE_FEATURE_INSTALLER
 			if (argv[1][6]) /* --list-full? */

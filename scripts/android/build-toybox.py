@@ -74,7 +74,7 @@ def build(target, directory):
     sel = sel / "libselinux"
     pkg = core / "libpackagelistparser"
     configure(toy, out)
-    flags = [f"--target={target}", "-O2", "-ffunction-sections", "-fdata-sections",
+    flags = [f"--target={target}", "-O3", "-fno-semantic-interposition", "-ffunction-sections", "-fdata-sections",
              "-fno-strict-aliasing", "-fPIC", "-D_GNU_SOURCE", "-I" + str(HERE),
              "-I" + str(sel / "include"), "-include", HERE / "static-ndk.h"]
     objects = []

@@ -114,7 +114,32 @@ static void cut_file(FILE *file, const char *delim, const char *odelim,
 		unsigned cl_pos = 0;
 
 		/* Cut based on chars/bytes XXX: only works when sizeof(char) == byte */
-		if (option_mask32 & (OPT_CHAR | OPT_BYTE)) {
+		if ((option_mask32 & (OPT_CHAR | OPT_BYTE))
+		 && !(option_mask32 & OPT_NOSORT)
+		) {
+			/* Sorted ranges can overlap. Only the suffix past the last
+			 * emitted byte is new, so there is no need for a bitmap. */
+			unsigned next = 0;
+
+			for (; NOT_END_OF_LIST(cut_list[cl_pos]); cl_pos++) {
+				unsigned start = cut_list[cl_pos].startpos;
+				unsigned stop = cut_list[cl_pos].endpos + 1;
+
+				if (start >= linelen)
+					break;
+				if (stop <= next)
+					continue;
+				if (next && start > next && odelim && *odelim)
+					fputs_stdout(odelim);
+				if (start < next)
+					start = next;
+				if (stop > linelen)
+					stop = linelen;
+				fwrite(line + start, 1, stop - start, stdout);
+				next = stop;
+			}
+		} else if (option_mask32 & (OPT_CHAR | OPT_BYTE)) {
+			/* -D preserves the caller's order, including disjoint ranges. */
 			char *printed = xzalloc(linelen + 1);
 			int need_odelim = 0;
 

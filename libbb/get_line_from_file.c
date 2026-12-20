@@ -12,36 +12,44 @@
 
 char* FAST_FUNC bb_get_chunk_from_file(FILE *file, size_t *end)
 {
+	char local[128];
+	char *line = local;
+	size_t capacity = sizeof(local);
+	size_t len = 0;
 	int ch;
-	size_t idx = 0;
-	char *linebuf = NULL;
 
+	/* Both newline and NUL can end a record. Do not read past either
+	 * delimiter: callers may mix this routine with other stdio reads. */
 	while ((ch = getc(file)) != EOF) {
-		/* grow the line buffer as necessary */
-		if (!(idx & 0xff)) {
-			if (idx == ((size_t)-1) - 0xff)
+		if (len == capacity) {
+			if (capacity > (SIZE_MAX - 1) / 2)
 				bb_die_memory_exhausted();
-			linebuf = xrealloc(linebuf, idx + 0x100);
+			capacity *= 2;
+			if (line == local) {
+				line = xmalloc(capacity);
+				memcpy(line, local, sizeof(local));
+			} else {
+				line = xrealloc(line, capacity);
+			}
 		}
-		linebuf[idx++] = (char) ch;
-		if (ch == '\0')
-			break;
-		if (end && ch == '\n')
+		line[len++] = ch;
+		if (ch == '\0' || (end && ch == '\n'))
 			break;
 	}
 	if (end)
-		*end = idx;
-	if (linebuf) {
-		// huh, does fgets discard prior data on error like this?
-		// I don't think so....
-		//if (ferror(file)) {
-		//	free(linebuf);
-		//	return NULL;
-		//}
-		linebuf = xrealloc(linebuf, idx + 1);
-		linebuf[idx] = '\0';
+		*end = len;
+	if (len == 0)
+		return NULL;
+	/* Keep retained records (e.g. sort input) compact. Short lines need
+	 * one exact allocation, long lines grow geometrically. */
+	if (line == local) {
+		line = xmalloc(len + 1);
+		memcpy(line, local, len);
+	} else {
+		line = xrealloc(line, len + 1);
 	}
-	return linebuf;
+	line[len] = '\0';
+	return line;
 }
 
 /* Get line, including trailing \n if any */

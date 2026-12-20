@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Compare two native static BusyBox builds. No root, network or special devices."""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import random
+from statistics import median
+import subprocess as sp
+import tempfile
+from time import perf_counter_ns
+
+
+def invoke(path, args, source=None, stdout=sp.PIPE):
+    # Both releases must see the same argv[0] and input file names.
+    return sp.run(["busybox", *args], executable=path, stdin=source, stdout=stdout,
+                  stderr=sp.PIPE, timeout=30, env={**os.environ, "LC_ALL": "C"})
+
+
+def check(paths, args, source=None, help_text=False):
+    results = []
+    for path in paths:
+        if source:
+            source.seek(0)
+        proc = invoke(path, args, source)
+        output = proc.stdout
+        if help_text and output.startswith(b"BusyBox v"):
+            output = output.partition(b"\n")[2]
+        results.append((proc.returncode, hashlib.sha256(output).digest(), proc.stderr))
+    if results[0] != results[1]:
+        raise ValueError(f"Results differ for {args}: {results}")
+    if not help_text and results[0][0]:
+        raise ValueError(f"Command failed: {args}, {results[0]}")
+
+
+def compare(paths):
+    for mode in ("--list", "--list-full"):
+        check(paths, [mode])
+    names = invoke(paths[0], ["--list"]).stdout.decode().splitlines()
+    for name in names:
+        check(paths, ["--help", name], help_text=True)
+    print(f"Verified both lists and help for {len(names)} commands")
+    rng = random.Random(102)
+    with tempfile.TemporaryFile() as data:
+        data.write(b"\n\0\r\t\nA\0B\n" + "Юникод\n".encode())
+        for n in (1, 126, 127, 128, 129, 255, 256, 257, 4095, 4096, 4097, 65536):
+            data.write(b"x" * n + b"\n")
+        data.write(rng.randbytes(150000) + b"\nlast record")
+        for i in range(1, 32):
+            check(paths, ["wc", "-" + "".join(c for j, c in enumerate("lcmwL") if i & 1 << j)], data)
+        for arg in ("1-", "2-5,4-8,1-2,1,2,1-", "2,1,5-6,10,7,10", "4-9,2,7-10,15-"):
+            for opt in ([], ["-D"]):
+                check(paths, ["cut", *opt, "-b", arg, "-O", "::"], data)
+        for args in [["sort", "-z"], ["sort"], ["cut", "-d", "x", "-f1,3"],
+                     ["sed", "s/xxx/123/"], ["wc", "-lc", "-", "-"]]:
+            check(paths, args, data)
+    print("Verified empty, NUL-separated, long, binary and unterminated records")
+
+
+def bench(paths, rounds):
+    # Interleave old and new runs. Warm up the file cache, compare output
+    # first and send the timed output to /dev/null on both builds.
+    cases = [
+        (["true"], 0, 40), (["--list"], 0, 20), (["--help", "xz"], 0, 5),
+        (["wc", "-c"], 16, 1), (["wc", "-l"], 16, 1), (["wc"], 8, 1),
+        (["cat"], 16, 1), (["tr", "a-z", "A-Z"], 4, 1),
+        (["cut", "-b", "2-12,16-57"], 4, 1), (["cut", "-f2"], 4, 1),
+        (["sort"], 2, 1), (["sed", "-n", "/pattern/p"], 2, 1),
+        (["grep", "-Fc", "pattern"], 4, 1),
+        (["awk", "{s+=length($0)} END {print s}"], 2, 1),
+        (["md5sum"], 8, 1), (["sha1sum"], 8, 1), (["sha256sum"], 8, 1),
+        (["base64"], 4, 1), (["gzip", "-c"], 4, 1), (["bzip2", "-c"], 1, 1),
+        (["toybox", "sha224sum"], 4, 1), (["fmt", "-w", "65"], 1, 1),
+    ]
+    block = b"".join(f"{(i * 3011) % 4096:04d}\t".encode() + b"the quick brown pattern jumps over 42 lazy dogs\tA0123456789\n"
+                     for i in range(4096))
+    with tempfile.TemporaryFile() as data, open(os.devnull, "wb") as sink:
+        data.write(block * (1 + (16 << 20) // len(block)))
+        for args, mib, repeat in cases:
+            with tempfile.TemporaryFile() as source:
+                data.seek(0)
+                source.write(data.read(mib << 20))
+                check(paths, args, source, help_text=args[0] == "--help")
+                times = [[], []]
+                for i in range(rounds):
+                    for j in (i % 2, 1 - i % 2):
+                        start = perf_counter_ns()
+                        for _ in range(repeat):
+                            source.seek(0)
+                            sp.run(["busybox", *args], executable=paths[j], stdin=source,
+                                   stdout=sink, check=True)
+                        times[j].append((perf_counter_ns() - start) / repeat / 1000000)
+                old, new = map(median, times)
+                print(f"{' '.join(args):36} {old:8.3f} -> {new:8.3f} ms  {old / new:.2f}x", flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("previous", type=Path)
+    parser.add_argument("current", type=Path)
+    parser.add_argument("--rounds", type=int, default=7)
+    opts = parser.parse_args()
+    pair = [opts.previous.resolve(), opts.current.resolve()]
+    compare(pair)
+    if opts.rounds:
+        bench(pair, opts.rounds)

@@ -5,6 +5,13 @@
 
 comment "Library Tuning"
 
+config FEATURE_FAST_APPLET_LOOKUP
+	bool "Index all applet names for faster lookup"
+	default n
+	help
+	Store a 16-bit offset per command so dispatch can binary search the
+	sorted names directly. Leave disabled for the compact sparse index.
+
 INSERT
 
 choice
