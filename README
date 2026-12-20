@@ -3,26 +3,59 @@ Brutal Busybox for Android
 
 The Android BusyBox workflow builds a single Magisk / KernelSU Next module.
 Open Actions > Android BusyBox, select a successful run, and download
-Brutal_busybox_v1.39.0.1_feravolt_multiarch.zip. Install the ZIP directly
+Brutal_busybox_v1.39.0.2_feravolt_multiarch.zip. Install the ZIP directly
 from your module manager and reboot. The bin-* artifacts are intermediate
 builds. System mounting must be enabled in the manager.
 
 The installer chooses a static binary from the primary device ABI.
 
     Android ABI     Profile       NDK API    Module binary
-    armeabi-v7a     fera_arm7        23      busybox7
-    arm64-v8a       fera_arm8        35      busybox8
-    x86             fera_x86         23      busybox86
-    x86_64          fera_x86_64      35      busybox64
+    armeabi-v7a     fera_arm7        24      busybox7
+    arm64-v8a       fera_arm8        37      busybox8
+    x86             fera_x86         24      busybox86
+    x86_64          fera_x86_64      37      busybox64
+
+The 32-bit profiles target Android 7.0 (API 24). Both 64-bit profiles
+target Android 17 (API 37) and use 16 KiB LOAD alignment. The target is
+set by the NDK compiler driver. Its static startup objects can report
+API 37 in the Android ELF note on all four architectures.
 
 The module installs to /system/xbin when present. On systems with only
-/system/bin, it skips links that would replace existing commands.
+/system/bin, it skips links that would replace existing commands. The
+installer always skips su and toybox links to preserve the root manager
+and system dispatcher. Invoke any included command with busybox NAME.
+
+Commands
+--------
+
+All four public binaries expose the same 469 applet names. The original
+410 use their BusyBox command parsers. The additional 59 include all
+previously disabled BusyBox commands and the rest of the Android device
+Toybox set. See scripts/android/busybox.list and scripts/android/toybox.list
+for the two overlapping inventories. The public builds include the unit
+test applet too.
+
+Android Toybox 0.8.15 provides chcon, getenforce, load_policy, restorecon,
+runcon and setenforce. The remaining SELinux commands use BusyBox with
+AOSP libselinux. The global BusyBox SELinux option stays off to preserve
+the command-line options of the original tools. Use busybox --help NAME
+to see the selected implementation's options.
+
+Availability depends on the kernel, device policy, permissions and files
+on the device. For example, who and last need login records, and commands
+for GPIO, devfs and SELinux booleans need the corresponding interfaces.
+The module does not create login records or change SELinux policy at
+installation.
 
 Building from source
 --------------------
 
 Use a clean checkout on x86-64 Linux with GNU make, GCC, binutils, standard
-BusyBox build utilities, Python 3, qemu-user and Android NDK r30 (Linux).
+BusyBox build utilities, Git, Python 3.9+, qemu-user and Android NDK r30
+(Linux). The first build fetches pinned commits from android.googlesource.com
+for Toybox, libselinux, PCRE2 and system/core. See the revision table in
+scripts/android/build-toybox.py and license notices in module/NOTICE.
+The sources are cached under build/android-src/.
 Set ANDROID_NDK_HOME to the extracted NDK directory.
 
     export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
@@ -33,9 +66,15 @@ Set ANDROID_NDK_HOME to the extracted NDK directory.
     python3 scripts/package-android.py
 
 Each build uses its own build/<profile> directory. The binaries and final
-ZIP go to dist/. The smoke tests run the shells, check SHA-1 and SHA-256
-outputs, and simulate module installation under QEMU. Test mounting and
-rebooting separately on a device.
+ZIP go to dist/. Each build uses full LTO, Polly, section garbage
+collection and safe identical code folding for BusyBox. Strict aliasing
+and fast-math assumptions are disabled. Toybox is linked into the same
+static executable with a separate symbol namespace.
+
+The QEMU tests compare the full command inventory, run both shells, check
+digests, text and ELF tools, test SELinux status and file context lookup,
+read a sample login record and simulate module installation. Test mounting,
+policy changes and rebooting separately on an Android device.
 
 This tree includes the Android changes directly. No patch series needs
 to be applied before building. The upstream development source is

@@ -24,6 +24,14 @@
 //config:	help
 //config:	Stop all processes and reboot the system.
 //config:
+//config:config FEATURE_HALT_WTMP
+//config:	bool "Write shutdown events to wtmp"
+//config:	default y
+//config:	depends on (HALT || POWEROFF || REBOOT) && FEATURE_WTMP
+//config:	help
+//config:	Disable this to keep shutdown commands independent of login
+//config:	accounting while allowing last to read existing wtmp files.
+//config:
 //config:config FEATURE_WAIT_FOR_INIT
 //config:	bool "Before signaling init, make sure it is ready for it"
 //config:	default y
@@ -65,13 +73,13 @@
 //kbuild:lib-$(CONFIG_REBOOT) += halt.o
 
 //usage:#define halt_trivial_usage
-//usage:       "[-d DELAY] [-nf"IF_FEATURE_WTMP("w")"]"
+//usage:       "[-d DELAY] [-nf"IF_FEATURE_HALT_WTMP("w")"]"
 //usage:#define halt_full_usage "\n\n"
 //usage:       "Halt the system\n"
 //usage:     "\n	-d SEC	Delay interval"
 //usage:     "\n	-n	Do not sync"
 //usage:     "\n	-f	Force (don't go through init)"
-//usage:	IF_FEATURE_WTMP(
+//usage:	IF_FEATURE_HALT_WTMP(
 //usage:     "\n	-w	Only write a wtmp record"
 //usage:	)
 //usage:
@@ -98,7 +106,7 @@
 #include "reboot.c"
 #endif
 
-#if ENABLE_FEATURE_WTMP
+#if ENABLE_FEATURE_HALT_WTMP
 #include <sys/utsname.h>
 
 static void write_wtmp(void)
@@ -192,7 +200,7 @@ int halt_main(int argc UNUSED_PARAM, char **argv)
 		continue;
 
 	/* Parse and handle arguments */
-	/* We support -w even if !ENABLE_FEATURE_WTMP,
+	/* We support -w even if !ENABLE_FEATURE_HALT_WTMP,
 	 * in order to not break scripts.
 	 * -i (shut down network interfaces) is ignored.
 	 */
