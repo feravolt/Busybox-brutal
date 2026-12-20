@@ -43,6 +43,10 @@
 
 	.balign	8	# allow decoders to fetch at least 2 first insns
 sha1_process_block64_shaNI:
+#ifdef __ANDROID__
+	/* Android i386 uses the stack ABI, not BusyBox's regparm(3). */
+	movl	4(%esp), %eax
+#endif
 	/* load initial hash values */
 	movu128		76(%eax), ABCD
 	xor128		E0, E0
