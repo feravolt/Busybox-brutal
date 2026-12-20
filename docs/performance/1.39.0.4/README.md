@@ -1,5 +1,9 @@
 # Brutal BusyBox 1.39.0.4 performance
 
+**[Official BusyBox 1.39 vs Brutal 1.39.0.4](upstream/README.md)** · [Results for all four ABIs](upstream/results.md)
+
+## Additional comparison with Brutal 1.39.0.3
+
 [All 40 workloads and per-ABI timings](results.md) · [GitHub Actions run](https://github.com/feravolt/Busybox-brutal/actions/runs/50617604959) · [Measurement script](../../../scripts/android/measure-speed.py)
 
 **The baseline is 1.39.0.3.** These numbers measure the last round of optimizations in the public Android builds. The 1.38.0.1 module was used for the command inventory comparison only.
@@ -32,7 +36,7 @@ The script creates `text` with 32,768 identical 57-byte lines, `copy` with the s
 
 ## Verify the numbers
 
-Run this from the repository root with Python 3.9 or later. It recomputes both tables from the 2,560 pairs. Use `--write` to regenerate them.
+Run this from the repository root with Python 3.9 or later. It checks both comparisons, each with 2,560 pairs, and regenerates the upstream summary in the root README in write mode. Use `--write` to regenerate them.
 
 ```sh
 python3 docs/performance/1.39.0.4/summarize.py
