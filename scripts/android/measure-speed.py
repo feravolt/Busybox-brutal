@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collect paired Android timings from two verified public module archives."""
+"""Compare Android BusyBox builds using identical workloads on the same CPU."""
 import argparse
 import base64
 import hashlib
@@ -58,9 +58,19 @@ def cases():
         yield "empty", [shell, "-c", "i=0; while [ $i -lt 2500 ]; do i=$((i+1)); done; echo $i"]
 
 
-def extract(archives, binary):
+UPSTREAM = "2f228591fce684273a0210f85a24394e22447f77"
+
+
+def extract(archives, binary, upstream):
     paths = []
     for version, archive in zip(ARCHIVES, archives):
+        if upstream and not paths:
+            if b"BusyBox v1.39.0.git" not in archive.read_bytes():
+                raise ValueError("Expected the upstream BusyBox 1.39 development binary")
+            if archive.name != "busybox" or not os.access(archive, os.X_OK):
+                raise ValueError("Use the executable named busybox from build-upstream.sh")
+            paths.append(str(archive))
+            continue
         if hashlib.sha256(archive.read_bytes()).hexdigest() != ARCHIVES[version]:
             raise ValueError(f"Expected official benchmark input {version}")
         dest = Path(version, "busybox")
@@ -134,6 +144,8 @@ def main():
     parser.add_argument("abi", choices=ABIS)
     parser.add_argument("archives", nargs=2, type=Path)
     parser.add_argument("--emulate", action="store_true")
+    parser.add_argument("--upstream", action="store_true",
+                        help="first input is upstream busybox, second is the 1.39.0.4 ZIP")
     opts = parser.parse_args()
     if os.geteuid() == 0:
         parser.error("Run as an ordinary user")
@@ -144,11 +156,14 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         os.chdir(tmp)
         try:
-            paths = extract(archives, ABIS[opts.abi][0])
+            paths = extract(archives, ABIS[opts.abi][0], opts.upstream)
             prefix, mode = launcher(opts.abi, paths[0], opts.emulate)
             meta = dict(abi=opts.abi, mode=mode, host=platform.machine(), kernel=platform.release(),
                         cpu=cpu, archives=ARCHIVES, rounds=ROUNDS,
                         binaries=[hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in paths])
+            if opts.upstream:
+                meta["upstream"] = UPSTREAM
+                meta["archives"] = {"1.39.0.4": ARCHIVES["1.39.0.4"]}
             print(json.dumps(meta), flush=True)
             fixtures()
             for src, args in cases():
