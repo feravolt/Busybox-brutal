@@ -1,0 +1,23 @@
+diff --git a/shell/hush.c b/shell/hush.c
+index e4359364b94e6a5b4d6587d6989973523ead29f4..940cbcba50c83aca5fd863b3137ba7319754c84e 100644
+--- a/shell/hush.c
++++ b/shell/hush.c
+@@ -377,6 +377,18 @@
+ #include "shell_common.h"
+ #include "math.h"
+ #include "match.h"
++#if defined(__ANDROID__) && ENABLE_STATIC && __ANDROID_API__ < 28
++int glob(const char *, int, int (*)(const char *, int), glob_t *);
++void globfree(glob_t *);
++#endif
++#ifdef __ANDROID__
++/* Bionic has no sigisemptyset(). */
++static int sigisemptyset(const sigset_t *set)
++{
++	static const sigset_t empty;
++	return memcmp(set, &empty, sizeof(*set)) == 0;
++}
++#endif
+ #if ENABLE_HUSH_RANDOM_SUPPORT
+ # include "random.h"
+ #else

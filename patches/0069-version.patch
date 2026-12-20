@@ -1,0 +1,24 @@
+diff --git a/Makefile b/Makefile
+index c6c6cecc1f2dc510e624ab9fa51ec2c09c4af5f2..a48658393ca379512112f2c679f32046c7abc4a5 100644
+--- a/Makefile
++++ b/Makefile
+@@ -1,8 +1,8 @@
+ VERSION = 1
+ PATCHLEVEL = 39
+ SUBLEVEL = 0
+-EXTRAVERSION = .git
+-NAME = Unnamed
++EXTRAVERSION = .4.brutal-feravolt
++NAME = Brutal Busybox
+ 
+ # *DOCUMENTATION*
+ # To see a list of typical targets execute "make help"
+@@ -720,7 +720,7 @@ debug_kallsyms: .tmp_map$(last_kallsyms)
+ endif # ifdef CONFIG_KALLSYMS
+ 
+ # busybox image - including updated kernel symbols
+-busybox_unstripped: $(busybox-all) FORCE
++busybox_unstripped: $(busybox-all) $(if $(CONFIG_ANDROID_TOYBOX),libbrutaltoys.a) FORCE
+ 	$(call if_changed_rule,busybox__)
+ 	$(Q)rm -f .old_version
+ 

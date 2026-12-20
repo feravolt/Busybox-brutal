@@ -1,0 +1,105 @@
+diff --git a/coreutils/test.c b/coreutils/test.c
+index f2f0061fba74222af3f1920f2eecd78e54d06eee..06f97cefa3b68017510ce4bef428f7e34d87b331 100644
+--- a/coreutils/test.c
++++ b/coreutils/test.c
+@@ -463,9 +463,8 @@ static void syntax(const char *op, const char *msg)
+ 	longjmp(leaving, 2);
+ }
+ 
+-/* atoi with error detection */
+-//XXX: FIXME: duplicate of existing libbb function?
+-static number_t getn(const char *s)
++/* Return the same diagnostics for simple and compound expressions. */
++static const char *parse_number(const char *s, number_t *value)
+ {
+ 	char *p;
+ #if ENABLE_FEATURE_TEST_64
+@@ -482,12 +481,22 @@ static number_t getn(const char *s)
+ #endif
+ 
+ 	if (errno != 0)
+-		syntax(s, "out of range");
++		return "out of range";
+ 
+ 	if (p == s || *(skip_whitespace(p)) != '\0')
+-		syntax(s, "bad number");
++		return "bad number";
+ 
+-	return r;
++	*value = r;
++	return NULL;
++}
++
++static number_t getn(const char *s)
++{
++	number_t result;
++	const char *err = parse_number(s, &result);
++	if (err)
++		syntax(s, err);
++	return result;
+ }
+ 
+ /* UNUSED
+@@ -551,6 +560,22 @@ static enum token check_operator(const char *s)
+ }
+ 
+ 
++static int compare_numbers(unsigned op, number_t val1, number_t val2)
++{
++	if (op == INTEQ)
++		return val1 == val2;
++	if (op == INTNE)
++		return val1 != val2;
++	if (op == INTGE)
++		return val1 >= val2;
++	if (op == INTGT)
++		return val1 >  val2;
++	if (op == INTLE)
++		return val1 <= val2;
++	/*if (op == INTLT)*/
++	return val1 <  val2;
++}
++
+ static int binop(void)
+ {
+ 	const char *opnd1, *opnd2;
+@@ -568,18 +593,7 @@ static int binop(void)
+ 	if (is_int_op(op->op_num)) {
+ 		val1 = getn(opnd1);
+ 		val2 = getn(opnd2);
+-		if (op->op_num == INTEQ)
+-			return val1 == val2;
+-		if (op->op_num == INTNE)
+-			return val1 != val2;
+-		if (op->op_num == INTGE)
+-			return val1 >= val2;
+-		if (op->op_num == INTGT)
+-			return val1 >  val2;
+-		if (op->op_num == INTLE)
+-			return val1 <= val2;
+-		/*if (op->op_num == INTLT)*/
+-		return val1 <  val2;
++		return compare_numbers(op->op_num, val1, val2);
+ 	}
+ #if BASH_TEST2
+ 	if (bash_test2) {
+@@ -907,7 +921,18 @@ int FAST_FUNC test_main2(struct cached_groupinfo *pgroupinfo, int argc, char **a
+ 		}
+ 		argv[argc] = NULL;
+ 	}
+-	/* argc is unused after this point */
++	/* POSIX gives a three-argument binary primary priority over '!'
++	 * and parentheses. Shell loops hit this case on every iteration.
++	 * Avoid allocating parser state and saving a jump context for it.
++	 * Leave invalid numbers to the normal diagnostic path. */
++	if (argc == 4 && argv[2][0] == '-') {
++		int n = index_in_strings(ops_texts, argv[2]);
++		if (n >= 0 && is_int_op(ops_table[n].op_num)) {
++			number_t x, y;
++			if (!parse_number(argv[1], &x) && !parse_number(argv[3], &y))
++				return !compare_numbers(ops_table[n].op_num, x, y);
++		}
++	}
+ 
+ 	/* We must do DEINIT_S() prior to returning */
+ 	INIT_S();

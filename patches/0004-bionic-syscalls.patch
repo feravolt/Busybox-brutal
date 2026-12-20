@@ -1,0 +1,29 @@
+diff --git a/libbb/missing_syscalls.c b/libbb/missing_syscalls.c
+index dc40d91552f176cafd7d93eaafe9a8db6ee171c5..5e815278ff4d9168395ed9f94f72bf5d0ff2e7a6 100644
+--- a/libbb/missing_syscalls.c
++++ b/libbb/missing_syscalls.c
+@@ -8,24 +8,7 @@
+ #include "libbb.h"
+ 
+ #if defined(ANDROID) || defined(__ANDROID__)
+-/*# include <linux/timex.h> - for struct timex, but may collide with <time.h> */
+ # include <sys/syscall.h>
+-pid_t getsid(pid_t pid)
+-{
+-	return syscall(__NR_getsid, pid);
+-}
+-
+-int sethostname(const char *name, size_t len)
+-{
+-	return syscall(__NR_sethostname, name, len);
+-}
+-
+-struct timex;
+-int adjtimex(struct timex *buf)
+-{
+-	return syscall(__NR_adjtimex, buf);
+-}
+-
+ int pivot_root(const char *new_root, const char *put_old)
+ {
+ 	return syscall(__NR_pivot_root, new_root, put_old);

@@ -1,0 +1,56 @@
+diff --git a/coreutils/uniq.c b/coreutils/uniq.c
+index 2c112dadb660d9cab1f8c5b55770dc197102eb42..991698bcdb1c5a70017e5ad79edc50cf8217ab05 100644
+--- a/coreutils/uniq.c
++++ b/coreutils/uniq.c
+@@ -49,6 +49,8 @@ int uniq_main(int argc UNUSED_PARAM, char **argv)
+ 	char eol;
+ 	char *cur_line;
+ 	const char *cur_compare;
++	struct bb_record_reader reader = { 0 };
++	bool batch;
+ 
+ 	enum {
+ 		OPT_c = 1 << 0,
+@@ -88,6 +90,7 @@ int uniq_main(int argc UNUSED_PARAM, char **argv)
+ 		}
+ 	}
+ 
++	batch = bb_regular_input(stdin);
+ 	cur_compare = cur_line = NULL; /* prime the pump */
+ 	eol = (opt & OPT_z) ? 0 : '\n';
+ 
+@@ -102,7 +105,8 @@ int uniq_main(int argc UNUSED_PARAM, char **argv)
+ 		dups = 0;
+ 
+ 		/* gnu uniq ignores newlines */
+-		while ((cur_line = xmalloc_fgetline(stdin)) != NULL) {
++		while ((cur_line = batch ? bb_next_record(&reader, stdin)
++		                         : xmalloc_fgetline(stdin)) != NULL) {
+ 			cur_compare = cur_line;
+ 			for (i = skip_fields; i; i--) {
+ 				cur_compare = skip_whitespace(cur_compare);
+@@ -121,7 +125,8 @@ int uniq_main(int argc UNUSED_PARAM, char **argv)
+ 				break;
+ 			}
+ 
+-			free(cur_line);
++			if (!batch)
++				free(cur_line);
+ 			++dups;  /* testing for overflow seems excessive */
+ 		}
+ 
+@@ -135,7 +140,14 @@ int uniq_main(int argc UNUSED_PARAM, char **argv)
+ 			}
+ 			free(old_line);
+ 		}
++		/* Only the first line of a group must survive the next refill. */
++		if (batch && cur_line) {
++			size_t offset = cur_compare - cur_line;
++			cur_line = xstrdup(cur_line);
++			cur_compare = cur_line + offset;
++		}
+ 	} while (cur_line);
++	free(reader.buf);
+ 
+ 	die_if_ferror(stdin, input_filename);
+ 

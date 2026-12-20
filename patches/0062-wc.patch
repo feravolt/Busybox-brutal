@@ -1,0 +1,68 @@
+diff --git a/coreutils/wc.c b/coreutils/wc.c
+index de75aba721e35f2591207a5834976e8e01c09928..bed59ff8378fc6b6bc3f1e2652446c3284d85c1e 100644
+--- a/coreutils/wc.c
++++ b/coreutils/wc.c
+@@ -145,6 +145,8 @@ int wc_main(int argc UNUSED_PARAM, char **argv)
+ 		FILE *fp;
+ 		const char *s;
+ 		unsigned u;
++		unsigned char block[4096];
++		size_t pos = 0, size = 0;
+ 		unsigned linepos;
+ 		smallint in_word;
+ 
+@@ -163,22 +165,40 @@ int wc_main(int argc UNUSED_PARAM, char **argv)
+ 			int c;
+ 			/* Our -w doesn't match GNU wc exactly... oh well */
+ 
+-			c = getc(fp);
+-			if (c == EOF) {
+-				if (ferror(fp)) {
+-					bb_simple_perror_msg(arg);
+-					status = EXIT_FAILURE;
++			if (pos == size) {
++				/* Use the current stream position even for -c. A stat
++				 * shortcut miscounts pipes and partially consumed files. */
++				size = fread(block, 1, sizeof(block), fp);
++				if (size == 0) {
++					if (ferror(fp)) {
++						bb_simple_perror_msg(arg);
++						status = EXIT_FAILURE;
++					}
++					c = EOF;
++					goto DO_EOF;  /* Treat an EOF as '\r'. */
+ 				}
+-				goto DO_EOF;  /* Treat an EOF as '\r'. */
+-			}
+-
+-			/* Cater for -c and -m */
+-			++counts[WC_BYTES];
+-			if (unicode_status != UNICODE_ON /* every byte is a new char */
+-			 || (c & 0xc0) != 0x80 /* it isn't a 2nd+ byte of a Unicode char */
+-			) {
+-				++counts[WC_UNICHARS];
++				counts[WC_BYTES] += size;
++				if (print_type & (1 << WC_UNICHARS)) {
++					unsigned chars = size;
++					if (unicode_status == UNICODE_ON) {
++						for (pos = 0; pos < size; pos++)
++							chars -= ((block[pos] & 0xc0) == 0x80);
++					}
++					counts[WC_UNICHARS] += chars;
++				}
++				if (!(print_type & ((1 << WC_WORDS) | (1 << WC_LENGTH)))) {
++					if (print_type & (1 << WC_LINES)) {
++						unsigned lines = 0;
++						for (pos = 0; pos < size; pos++)
++							lines += (block[pos] == '\n');
++						counts[WC_LINES] += lines;
++					}
++					pos = size;
++					continue;
++				}
++				pos = 0;
+ 			}
++			c = block[pos++];
+ 
+ 			if (isprint_asciionly(c)) { /* FIXME: not unicode-aware */
+ 				++linepos;

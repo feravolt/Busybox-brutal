@@ -1,0 +1,17 @@
+diff --git a/miscutils/adjtimex.c b/miscutils/adjtimex.c
+index fb478c0c9fe54937c67bf70610efd0002b1530b8..40bb0903aafa8a809f19f254d37165b9fa099dfc 100644
+--- a/miscutils/adjtimex.c
++++ b/miscutils/adjtimex.c
+@@ -33,11 +33,7 @@
+ //usage:     "\n	-p TCONST"
+ 
+ #include "libbb.h"
+-#ifdef __BIONIC__
+-# include <linux/timex.h>
+-#else
+-# include <sys/timex.h>
+-#endif
++#include <sys/timex.h>
+ 
+ static const uint16_t statlist_bit[] ALIGN2 = {
+ 	STA_PLL,

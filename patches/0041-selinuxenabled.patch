@@ -1,0 +1,13 @@
+diff --git a/selinux/selinuxenabled.c b/selinux/selinuxenabled.c
+index e70a452cfa4f5c42da2160b1b97e1e97c9a61d3b..d2738fce313a6f2babbede0e784b6d5c3c5dfd49 100644
+--- a/selinux/selinuxenabled.c
++++ b/selinux/selinuxenabled.c
+@@ -9,7 +9,7 @@
+ //config:config SELINUXENABLED
+ //config:	bool "selinuxenabled (321 bytes)"
+ //config:	default n
+-//config:	depends on SELINUX
++//config:	depends on SELINUX || ANDROID_TOYBOX
+ //config:	help
+ //config:	Enable support for this command to be used within shell scripts
+ //config:	to determine if selinux is enabled.

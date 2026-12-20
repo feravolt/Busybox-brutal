@@ -1,0 +1,88 @@
+diff --git a/include/libbb.h b/include/libbb.h
+index afbf98b57cb73a24dd39d226c4ee13195d7f9c81..495f1037ab3bbf910b69bb3178791605315998bb 100644
+--- a/include/libbb.h
++++ b/include/libbb.h
+@@ -71,6 +71,9 @@
+ #ifdef HAVE_MNTENT_H
+ # include <mntent.h>
+ #endif
++#ifdef __ANDROID__
++# include "android_compat.h"
++#endif
+ #ifdef HAVE_SYS_STATFS_H
+ # include <sys/statfs.h>
+ #endif
+@@ -80,7 +83,7 @@
+  * of struct sysinfo (only in some toolchanins), which breaks build.
+  * Include sys/sysinfo.h only in those files which need it.
+  */
+-#if ENABLE_SELINUX
++#if ENABLE_SELINUX || ENABLE_ANDROID_TOYBOX
+ # include <selinux/selinux.h>
+ # include <selinux/context.h>
+ #endif
+@@ -107,12 +110,28 @@
+ #  define updwtmpx updwtmp
+ #  define _PATH_UTMPX _PATH_UTMP
+ # else
+-#  if !defined(__FreeBSD__)
++#  if defined(__BIONIC__)
++/* Bionic utmpx has full-sized fields on both ABIs. Its utmp does not. */
++#   define _PATH_UTMPX "/var/run/utmp"
++#   define _PATH_WTMP "/var/log/wtmp"
++#  elif !defined(__FreeBSD__)
+ #   include <utmp.h>
+ #  else
+ #   define _PATH_UTMPX "/var/run/utx.active"
+ #  endif
+ #  include <utmpx.h>
++#  if defined(__BIONIC__)
++#   define setutxent bb_setutxent
++#   define endutxent bb_endutxent
++#   define getutxent bb_getutxent
++#   define pututxline bb_pututxline
++void bb_setutxent(void);
++void bb_endutxent(void);
++struct utmpx *bb_getutxent(void);
++void bb_pututxline(const struct utmpx *);
++void utmpxname(const char *);
++void updwtmpx(const char *, const struct utmpx *);
++#  endif
+ #  if defined _PATH_UTMP && !defined _PATH_UTMPX
+ #   define _PATH_UTMPX _PATH_UTMP
+ #  endif
+@@ -1273,6 +1292,18 @@ extern char *xmalloc_fgetline_str(FILE *file, const char *terminating_string) FA
+ extern char *xmalloc_fgets(FILE *file) FAST_FUNC RETURNS_MALLOC;
+ /* Chops off '\n' from the end, unlike fgets: */
+ extern char *xmalloc_fgetline(FILE *file) FAST_FUNC RETURNS_MALLOC;
++/* For a single consumer reading a regular file through EOF. Zero-initialize
++ * before use. The result lives until the next call. Free buf when done. */
++struct bb_record_reader {
++	char *buf;
++	size_t pos, end, capacity;
++};
++char *bb_next_record(struct bb_record_reader *r, FILE *file) FAST_FUNC;
++static ALWAYS_INLINE int bb_regular_input(FILE *file)
++{
++	struct stat st;
++	return fstat(fileno(file), &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0;
++}
+ /* Same, but doesn't try to conserve space (may have some slack after the end) */
+ /* extern char *xmalloc_fgetline_fast(FILE *file) FAST_FUNC RETURNS_MALLOC; */
+ 
+@@ -2669,12 +2700,12 @@ void XZALLOC_CONST_PTR(const void *pptr, size_t size) FAST_FUNC;
+  * use bb_default_login_shell and following defines.
+  * If you change LIBBB_DEFAULT_LOGIN_SHELL,
+  * don't forget to change increment constant. */
+-#define LIBBB_DEFAULT_LOGIN_SHELL  "-/bin/sh"
++#define LIBBB_DEFAULT_LOGIN_SHELL  "-/sbin/sh"
+ extern const char bb_default_login_shell[] ALIGN1;
+-/* "/bin/sh" */
++/* "/sbin/sh" */
+ #define DEFAULT_SHELL              (bb_default_login_shell+1)
+ /* "sh" */
+-#define DEFAULT_SHELL_SHORT_NAME   (bb_default_login_shell+6)
++#define DEFAULT_SHELL_SHORT_NAME   (bb_default_login_shell+7)
+ 
+ /* The following devices are the same on all systems.  */
+ #define CURRENT_TTY "/dev/tty"

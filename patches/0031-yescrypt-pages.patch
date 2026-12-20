@@ -1,0 +1,15 @@
+diff --git a/libbb/yescrypt/y.c b/libbb/yescrypt/y.c
+index d5ab8903fe14c9dfdfa469b77bb806de37cbaa72..645db18a632fa244519d4a380196969160579ed2 100644
+--- a/libbb/yescrypt/y.c
++++ b/libbb/yescrypt/y.c
+@@ -9,6 +9,10 @@
+ 
+ #include "libbb.h"
+ 
++#ifdef __ANDROID__
++# define explicit_bzero(p, n) ((void)memset_explicit((p), 0, (n)))
++#endif
++
+ #define YESCRYPT_INTERNAL
+ #include "alg-yescrypt.h"
+ #include "alg-sha256.c"

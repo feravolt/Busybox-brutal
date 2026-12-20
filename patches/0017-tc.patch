@@ -1,0 +1,26 @@
+diff --git a/networking/tc.c b/networking/tc.c
+index 3a79fd2d9ea5ff0eaf3fec28455934b754be3370..a308a0b5ef57966fe2cce8b0b535733de01268e8 100644
+--- a/networking/tc.c
++++ b/networking/tc.c
+@@ -231,8 +231,9 @@ static int cbq_parse_opt(int argc, char **argv, struct nlmsghdr *n)
+ 	return 0;
+ }
+ #endif
+-static int cbq_print_opt(struct rtattr *opt)
++static int cbq_print_opt(struct rtattr *opt UNUSED_PARAM)
+ {
++#ifdef TCA_CBQ_MAX
+ 	struct rtattr *tb[TCA_CBQ_MAX+1];
+ 	struct tc_ratespec *r = NULL;
+ 	struct tc_cbq_lssopt *lss = NULL;
+@@ -320,6 +321,10 @@ static int cbq_print_opt(struct rtattr *opt)
+ 		}
+ 	}
+  done:
++#else
++	/* New kernel headers no longer expose the legacy CBQ attributes. */
++	printf("(options for cbq)");
++#endif
+ 	return 0;
+ }
+ 

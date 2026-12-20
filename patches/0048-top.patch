@@ -1,0 +1,121 @@
+diff --git a/procps/top.c b/procps/top.c
+index 7902e82f06163e50f5c54ddffc2b2b47baee7d2a..066f0fc0dff5784504874a5ddc793f703fff2867 100644
+--- a/procps/top.c
++++ b/procps/top.c
+@@ -189,6 +189,7 @@ struct globals {
+ 	cmp_funcp sort_function[SORT_DEPTH];
+ 	struct save_hist *prev_hist;
+ 	unsigned prev_hist_count;
++	bool hist_sorted;
+ 	jiffy_counts_t cur_jif, prev_jif;
+ 	/* int hist_iterations; */
+ 	unsigned total_pcpu;
+@@ -364,7 +365,8 @@ static void do_stats(void)
+ 	top_status_t *cur;
+ 	pid_t pid;
+ 	int n;
+-	unsigned i, last_i;
++	unsigned i;
++	bool sorted = true;
+ 	struct save_hist *new_hist;
+ 
+ 	get_jiffy_counts();
+@@ -387,20 +389,41 @@ static void do_stats(void)
+ 		new_hist[n].ticks = cur->ticks;
+ 		new_hist[n].pid = pid;
+ 
+-		/* find matching entry from previous pass */
++		if (n && new_hist[n-1].pid >= pid)
++			sorted = false;
+ 		cur->pcpu = 0;
+-		/* do not start at index 0, continue at last used one
+-		 * (brought hist_iterations from ~14000 down to 172) */
+-		last_i = i;
+-		if (prev_hist_count) do {
+-			if (prev_hist[i].pid == pid) {
+-				cur->pcpu = cur->ticks - prev_hist[i].ticks;
+-				total_pcpu += cur->pcpu;
+-				break;
++		if (!prev_hist_count)
++			continue;
++		/* Most PIDs stay in order. If one disappears or a new PID is
++		 * inserted, avoid walking the whole previous frame for it. */
++		if (prev_hist[i].pid != pid) {
++			if (G.hist_sorted) {
++				unsigned lo = 0, hi = prev_hist_count;
++				while (lo < hi) {
++					unsigned mid = lo + (hi - lo) / 2;
++					if (prev_hist[mid].pid < pid)
++						lo = mid + 1;
++					else
++						hi = mid;
++				}
++				if (lo == prev_hist_count || prev_hist[lo].pid != pid)
++					continue;
++				i = lo;
++			} else {
++				/* Thread groups need not be sorted by task ID. */
++				unsigned start = i;
++				do {
++					if (++i == prev_hist_count)
++						i = 0;
++				} while (i != start && prev_hist[i].pid != pid);
++				if (i == start)
++					continue;
+ 			}
+-			i = (i+1) % prev_hist_count;
+-			/* hist_iterations++; */
+-		} while (i != last_i);
++		}
++		cur->pcpu = cur->ticks - prev_hist[i].ticks;
++		total_pcpu += cur->pcpu;
++		if (++i == prev_hist_count)
++			i = 0;
+ 		/* total_memsize += cur->memsize; */
+ 	}
+ 
+@@ -410,6 +433,7 @@ static void do_stats(void)
+ 	free(prev_hist);
+ 	prev_hist = new_hist;
+ 	prev_hist_count = ntop;
++	G.hist_sorted = sorted;
+ }
+ 
+ #endif /* FEATURE_TOP_CPU_USAGE_PERCENTAGE */
+@@ -1274,7 +1298,15 @@ int top_main(int argc UNUSED_PARAM, char **argv)
+ 	while (scan_mask != EXIT_MASK) {
+ 		IF_FEATURE_TOP_INTERACTIVE(unsigned new_mask = scan_mask;)
+ 		procps_status_t *p = NULL;
++		unsigned fields = scan_mask;
++		size_t capacity = 0;
+ 
++#if ENABLE_FEATURE_TOP_CPU_USAGE_PERCENTAGE
++		/* The first CPU sample supplies only PIDs and ticks. Do not stat
++		 * every directory for ownership until a frame will be displayed. */
++		if (!prev_hist_count)
++			fields &= ~PSSCAN_UIDGID;
++#endif
+ 		G.lines = INT_MAX;
+ 		G.scr_width = LINE_BUF_SIZE - 2; /* +2 bytes for '\n', NUL */
+ 		if (!OPT_BATCH_MODE) {
+@@ -1292,12 +1324,17 @@ int top_main(int argc UNUSED_PARAM, char **argv)
+ 
+ 		/* read process IDs & status for all the processes */
+ 		ntop = 0;
+-		while ((p = procps_scan(p, scan_mask)) != NULL) {
++		while ((p = procps_scan(p, fields)) != NULL) {
+ 			int n;
+ 
+ 			IF_FEATURE_TOPMEM(if (scan_mask != TOPMEM_MASK)) {
+-				n = ntop;
+-				top = xrealloc_vector(top, 6, ntop++);
++				if ((size_t)ntop == capacity) {
++					if (capacity > SIZE_MAX / sizeof(*top) / 2)
++						bb_die_memory_exhausted();
++					capacity = capacity ? capacity * 2 : 128;
++					top = xrealloc(top, capacity * sizeof(*top));
++				}
++				n = ntop++;
+ 				top[n].pid = p->pid;
+ 				top[n].ppid = p->ppid;
+ 				top[n].memsize = p->rss;

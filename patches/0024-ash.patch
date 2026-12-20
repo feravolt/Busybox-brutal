@@ -1,0 +1,48 @@
+diff --git a/shell/ash.c b/shell/ash.c
+index 9afeaedceb2da407706291f2553ec08e22421f70..cde78621ff301a2c979a73d8728198b854849cd2 100644
+--- a/shell/ash.c
++++ b/shell/ash.c
+@@ -15075,7 +15075,11 @@ procargs(char **xargv)
+ 	int i;
+ 	int login_sh;
+ 
+-	login_sh = /*xargv[0] &&*/ xargv[0][0] == '-';
++#ifdef __ANDROID__
++	login_sh = 1;
++#else
++	login_sh = xargv[0][0] == '-';
++#endif
+ #if NUM_SCRIPTS > 0
+ 	if (minusc)
+ 		goto setarg0;
+@@ -15250,7 +15254,11 @@ int ash_main(int argc UNUSED_PARAM, char **argv)
+ 		const char *hp;
+ 
+ 		state = 1;
++#ifdef __ANDROID__
++		read_profile("/system/etc/profile");
++#else
+ 		read_profile("/etc/profile");
++#endif
+  state1:
+ 		state = 2;
+ 		hp = lookupvar("HOME");
+@@ -15296,6 +15304,10 @@ int ash_main(int argc UNUSED_PARAM, char **argv)
+ 		if (line_input_state) {
+ 			const char *hp = lookupvar("HISTFILE");
+ 			if (!hp) {
++#ifdef __ANDROID__
++				hp = "/sdcard/ash_history";
++				setvar0("HISTFILE", hp);
++#else
+ 				hp = lookupvar("HOME");
+ 				if (hp) {
+ 					INTOFF;
+@@ -15305,6 +15317,7 @@ int ash_main(int argc UNUSED_PARAM, char **argv)
+ 					INTON;
+ 					hp = lookupvar("HISTFILE");
+ 				}
++#endif
+ 			}
+ 			if (hp)
+ 				line_input_state->hist_file = xstrdup(hp);

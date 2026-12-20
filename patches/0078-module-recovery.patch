@@ -1,0 +1,25 @@
+diff --git a/module/META-INF/com/google/android/update-binary b/module/META-INF/com/google/android/update-binary
+new file mode 100755
+index 0000000000000000000000000000000000000000..d4daa898181a2af4edf07d3a54dd9cedf7ae6ea3
+--- /dev/null
++++ b/module/META-INF/com/google/android/update-binary
+@@ -0,0 +1,12 @@
++#!/sbin/sh
++umask 022
++OUTFD=$2
++ZIPFILE=$3
++mount /data 2>/dev/null
++if [ ! -f /data/adb/magisk/util_functions.sh ]; then
++    echo "Install this ZIP from the Magisk or KernelSU Next manager."
++    exit 1
++fi
++. /data/adb/magisk/util_functions.sh
++[ "$MAGISK_VER_CODE" -ge 20400 ] || abort "! Magisk 20.4 or newer required"
++install_module
+diff --git a/module/META-INF/com/google/android/updater-script b/module/META-INF/com/google/android/updater-script
+new file mode 100644
+index 0000000000000000000000000000000000000000..11d5c96e0b07d20bbd25208ae15ff24f1da0b0ab
+--- /dev/null
++++ b/module/META-INF/com/google/android/updater-script
+@@ -0,0 +1 @@
++#MAGISK

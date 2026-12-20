@@ -1,0 +1,112 @@
+diff --git a/coreutils/tr.c b/coreutils/tr.c
+index 6e8ae3e18c9b85283e9edcd0f1f0a09b77f2bf56..cb11fa7bb17e8087b50acc17147f011884f1ba23 100644
+--- a/coreutils/tr.c
++++ b/coreutils/tr.c
+@@ -69,6 +69,9 @@ enum {
+ 	 * even for smallest patterns, let's avoid that by using *2:
+ 	 */
+ 	TR_BUFSIZ = (BUFSIZ > ASCII*2) ? BUFSIZ : ASCII*2,
++	/* Bionic's stdio buffer is small for streaming through a pipe. */
++	TR_BLOCK = CONFIG_FEATURE_COPYBUF_KB >= 16 && TR_BUFSIZ < 16384
++		? 16384 : TR_BUFSIZ,
+ };
+ 
+ static void map(char *pvector,
+@@ -103,7 +106,7 @@ static unsigned expand(char *arg, char **buffer_p)
+ {
+ 	char *buffer = *buffer_p;
+ 	unsigned pos = 0;
+-	unsigned size = TR_BUFSIZ;
++	unsigned size = TR_BLOCK;
+ 	unsigned i; /* can't be unsigned char: must be able to hold 256 */
+ 	unsigned char ac;
+ 
+@@ -280,8 +283,8 @@ int tr_main(int argc UNUSED_PARAM, char **argv)
+ 	size_t in_index, out_index;
+ 	unsigned last = UCHAR_MAX + 1; /* not equal to any char */
+ 	unsigned char coded, c;
+-	char *str1 = xmalloc(TR_BUFSIZ);
+-	char *str2 = xmalloc(TR_BUFSIZ);
++	char *str1 = xmalloc(TR_BLOCK);
++	char *str2 = xmalloc(TR_BLOCK);
+ 	int str2_length;
+ 	int str1_length;
+ 	char *vector = xzalloc(ASCII * 3);
+@@ -322,37 +325,50 @@ int tr_main(int argc UNUSED_PARAM, char **argv)
+ 	for (i = 0; i < str2_length; i++)
+ 		outvec[(unsigned char)(str2[i])] = TRUE;
+ 
+-	goto start_from;
+-
+-	/* In this loop, str1 space is reused as input buffer,
+-	 * str2 - as output one. */
+-	for (;;) {
+-		/* If we're out of input, flush output and read more input. */
+-		if ((ssize_t)in_index == read_chars) {
+-			if (out_index) {
+-				xwrite(STDOUT_FILENO, str2, out_index);
+- start_from:
+-				out_index = 0;
++	/* Reuse the expansion buffers. Plain translation produces exactly
++	 * one byte per input byte and needs no state between blocks. */
++	while ((read_chars = safe_read(STDIN_FILENO, str1, TR_BLOCK)) > 0) {
++		if (!(opts & (TR_OPT_delete | TR_OPT_squeeze_reps))) {
++			for (in_index = 0; in_index < (size_t)read_chars; in_index++)
++				str2[in_index] = vector[(unsigned char)str1[in_index]];
++			out_index = read_chars;
++		} else if (!(opts & TR_OPT_squeeze_reps)) {
++			/* Deletion only. All bytes that could be mapped are deleted. */
++			out_index = 0;
++			for (in_index = 0; in_index < (size_t)read_chars; in_index++) {
++				c = str1[in_index];
++				if (!invec[c])
++					str2[out_index++] = c;
+ 			}
+-			read_chars = safe_read(STDIN_FILENO, str1, TR_BUFSIZ);
+-			if (read_chars <= 0) {
+-				if (read_chars < 0)
+-					bb_simple_perror_msg_and_die(bb_msg_read_error);
+-				break;
++		} else if (!(opts & TR_OPT_delete) && !*argv) {
++			/* Squeeze without translation. Carry last across reads. */
++			out_index = 0;
++			for (in_index = 0; in_index < (size_t)read_chars; in_index++) {
++				c = str1[in_index];
++				if (last != c || !invec[c])
++					str2[out_index++] = c;
++				last = c;
++			}
++		} else {
++			out_index = 0;
++			for (in_index = 0; in_index < (size_t)read_chars; in_index++) {
++				c = str1[in_index];
++				if ((opts & TR_OPT_delete) && invec[c])
++					continue;
++				coded = vector[c];
++				if ((opts & TR_OPT_squeeze_reps) && last == coded
++				 && (invec[c] || outvec[coded])
++				) {
++					continue;
++				}
++				str2[out_index++] = last = coded;
+ 			}
+-			in_index = 0;
+-		}
+-		c = str1[in_index++];
+-		if ((opts & TR_OPT_delete) && invec[c])
+-			continue;
+-		coded = vector[c];
+-		if ((opts & TR_OPT_squeeze_reps) && last == coded
+-		 && (invec[c] || outvec[coded])
+-		) {
+-			continue;
+ 		}
+-		str2[out_index++] = last = coded;
++		if (out_index)
++			xwrite(STDOUT_FILENO, str2, out_index);
+ 	}
++	if (read_chars < 0)
++		bb_simple_perror_msg_and_die(bb_msg_read_error);
+ 
+ 	if (ENABLE_FEATURE_CLEAN_UP) {
+ 		free(vector);

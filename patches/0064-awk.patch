@@ -1,0 +1,60 @@
+diff --git a/editors/awk.c b/editors/awk.c
+index dac811fbd1e62f11710af38fbe3555fde4f11e54..3068d23acb7769f625618c2a0b0b97e43f6a6b44 100644
+--- a/editors/awk.c
++++ b/editors/awk.c
+@@ -2396,7 +2396,7 @@ static int awk_getline(rstream *rsm, var *v)
+ 	char *b;
+ 	regmatch_t pmatch[1];
+ 	int p, pp;
+-	int fd, so, eo, retval, rp;
++	int so, eo, retval, rp;
+ 	char *m, *s;
+ 
+ 	debug_printf_eval("entered %s()\n", __func__);
+@@ -2404,10 +2404,19 @@ static int awk_getline(rstream *rsm, var *v)
+ 	/* we're using our own buffer since we need access to accumulating
+ 	 * characters
+ 	 */
+-	fd = fileno(rsm->F);
+ 	m = rsm->buffer;
+-	if (!m)
+-		m = qrealloc(m, 256, &rsm->size);
++	if (!m) {
++		struct stat st;
++		/* Reduce read calls on large regular files. Keep the original
++		 * read size for pipes, paragraph mode and regex separators. */
++		int initial = 256;
++		if (rsplitter.n.info != TI_REGEXP && (char)rsplitter.n.info
++		 && fstat(fileno(rsm->F), &st) == 0 && S_ISREG(st.st_mode)
++		 && st.st_size >= 16384
++		)
++			initial = 8192;
++		m = qrealloc(m, initial, &rsm->size);
++	}
+ 	p = rsm->pos;
+ 	rp = 0;
+ 	pp = 0;
+@@ -2428,10 +2437,10 @@ static int awk_getline(rstream *rsm, var *v)
+ 						break;
+ 				}
+ 			} else if (c != '\0') {
+-				s = strchr(b+pp, c);
+-				if (!s)
+-					s = memchr(b+pp, '\0', p - pp);
+-				if (s) {
++				/* An embedded NUL also terminates a record. The sentinel
++				 * at b[p] only marks the end of the buffered input. */
++				s = strchrnul(b + pp, c);
++				if (s != b + p) {
+ 					so = eo = s-b;
+ 					eo++;
+ 					break;
+@@ -2458,7 +2467,7 @@ static int awk_getline(rstream *rsm, var *v)
+ 
+ 		b = m = qrealloc(m, p+128, &rsm->size);
+ 		pp = p;
+-		p += safe_read(fd, b+p, rsm->size - p - 1);
++		p += safe_read(fileno(rsm->F), b+p, rsm->size - p - 1);
+ 		if (p < pp) {
+ 			p = 0;
+ 			retval = 0;

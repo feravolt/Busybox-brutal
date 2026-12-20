@@ -1,0 +1,118 @@
+diff --git a/libbb/get_line_from_file.c b/libbb/get_line_from_file.c
+index 903ff1fb684c6f88f7b018df5ce2ec8e2c697f00..49ec31ded61a483fe494824953184f567c5f42b1 100644
+--- a/libbb/get_line_from_file.c
++++ b/libbb/get_line_from_file.c
+@@ -12,36 +12,44 @@
+ 
+ char* FAST_FUNC bb_get_chunk_from_file(FILE *file, size_t *end)
+ {
++	char local[128];
++	char *line = local;
++	size_t capacity = sizeof(local);
++	size_t len = 0;
+ 	int ch;
+-	size_t idx = 0;
+-	char *linebuf = NULL;
+ 
++	/* Both newline and NUL can end a record. Do not read past either
++	 * delimiter: callers may mix this routine with other stdio reads. */
+ 	while ((ch = getc(file)) != EOF) {
+-		/* grow the line buffer as necessary */
+-		if (!(idx & 0xff)) {
+-			if (idx == ((size_t)-1) - 0xff)
++		if (len == capacity) {
++			if (capacity > (SIZE_MAX - 1) / 2)
+ 				bb_die_memory_exhausted();
+-			linebuf = xrealloc(linebuf, idx + 0x100);
++			capacity *= 2;
++			if (line == local) {
++				line = xmalloc(capacity);
++				memcpy(line, local, sizeof(local));
++			} else {
++				line = xrealloc(line, capacity);
++			}
+ 		}
+-		linebuf[idx++] = (char) ch;
+-		if (ch == '\0')
+-			break;
+-		if (end && ch == '\n')
++		line[len++] = ch;
++		if (ch == '\0' || (end && ch == '\n'))
+ 			break;
+ 	}
+ 	if (end)
+-		*end = idx;
+-	if (linebuf) {
+-		// huh, does fgets discard prior data on error like this?
+-		// I don't think so....
+-		//if (ferror(file)) {
+-		//	free(linebuf);
+-		//	return NULL;
+-		//}
+-		linebuf = xrealloc(linebuf, idx + 1);
+-		linebuf[idx] = '\0';
++		*end = len;
++	if (len == 0)
++		return NULL;
++	/* Keep retained records (e.g. sort input) compact. Short lines need
++	 * one exact allocation, long lines grow geometrically. */
++	if (line == local) {
++		line = xmalloc(len + 1);
++		memcpy(line, local, len);
++	} else {
++		line = xrealloc(line, len + 1);
+ 	}
+-	return linebuf;
++	line[len] = '\0';
++	return line;
+ }
+ 
+ /* Get line, including trailing \n if any */
+@@ -63,6 +71,47 @@ char* FAST_FUNC xmalloc_fgetline(FILE *file)
+ 	return c;
+ }
+ 
++/* Same delimiters as xmalloc_fgetline. A file containing NULs but no
++ * newlines must only require space for its longest record, not the file. */
++char *FAST_FUNC bb_next_record(struct bb_record_reader *r, FILE *file)
++{
++	size_t start = r->pos;
++	size_t pos = start;
++
++	for (;;) {
++		size_t n;
++		while (pos < r->end) {
++			char c = r->buf[pos];
++			if (c == '\n' || c == '\0') {
++				r->buf[pos] = '\0';
++				r->pos = pos + 1;
++				return r->buf + start;
++			}
++			pos++;
++		}
++		/* Move a partial record only when refilling the buffer. */
++		if (start) {
++			pos -= start;
++			if (pos)
++				memmove(r->buf, r->buf + start, pos);
++			start = 0;
++		}
++		if (pos == r->capacity) {
++			if (pos > (SIZE_MAX - 1) / 2)
++				bb_die_memory_exhausted();
++			r->capacity = pos ? pos * 2 : 16384;
++			r->buf = xrealloc(r->buf, r->capacity + 1);
++		}
++		n = fread(r->buf + pos, 1, r->capacity - pos, file);
++		r->end = pos + n;
++		if (!n) {
++			r->pos = pos;
++			r->buf[pos] = '\0';
++			return pos ? r->buf : NULL;
++		}
++	}
++}
++
+ #if 0
+ /* GNUism getline() should be faster (not tested) than a loop with fgetc */
+ 

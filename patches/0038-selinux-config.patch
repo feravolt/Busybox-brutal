@@ -1,0 +1,26 @@
+diff --git a/selinux/Config.src b/selinux/Config.src
+index f8fcdadf9fa0e46b41feae16869a853a4031e849..50062953a40034c9ba98a8b947eaf394c34da993 100644
+--- a/selinux/Config.src
++++ b/selinux/Config.src
+@@ -4,7 +4,7 @@
+ #
+ 
+ menu "SELinux Utilities"
+-	depends on SELINUX
++	depends on SELINUX || ANDROID_TOYBOX
+ 
+ INSERT
+ 
+diff --git a/libbb/xfuncs_printf.c b/libbb/xfuncs_printf.c
+index d2597e2e40f390b9244f3fee498145945d14c001..e4d6dc120f49b36d5c74077230a0b36b01e77586 100644
+--- a/libbb/xfuncs_printf.c
++++ b/libbb/xfuncs_printf.c
+@@ -594,7 +594,7 @@ int FAST_FUNC lstat_mode(const char *file_name)
+ //	return fstat(fd, &stat_buf) == 0 && S_ISREG(stat_buf.st_mode);
+ //}
+ 
+-#if ENABLE_SELINUX
++#if ENABLE_SELINUX || ENABLE_ANDROID_TOYBOX
+ // selinux_or_die() - die if SELinux is disabled.
+ void FAST_FUNC selinux_or_die(void)
+ {

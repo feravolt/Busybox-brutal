@@ -1,0 +1,25 @@
+diff --git a/.gitignore b/.gitignore
+index becd9bf6dbfd629027b802fb585b746abf0260ee..ec675c95a996370fb74bbce0a216b3edc037f59c 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -13,6 +13,9 @@ Config.in
+ # Never ignore these
+ #
+ !.gitignore
++!.github/
++# Windows also matches assembler sources against *.s.
++!/libbb/hash_*.S
+ 
+ #
+ # Normal output
+@@ -61,3 +64,10 @@ TAGS
+ # user-supplied scripts
+ #
+ /embed
++
++# Android build directories
++/build/
++/dist/
++
++# Local profiles
++/configs/fde_*_defconfig

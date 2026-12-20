@@ -1,0 +1,13 @@
+diff --git a/selinux/getsebool.c b/selinux/getsebool.c
+index 36ddd45b91353727093fe69dff44e1769b07cfc7..27ae383cb85a211e8e0c198f95b6b7dee10cb445 100644
+--- a/selinux/getsebool.c
++++ b/selinux/getsebool.c
+@@ -9,7 +9,7 @@
+ //config:config GETSEBOOL
+ //config:	bool "getsebool (5.5 kb)"
+ //config:	default n
+-//config:	depends on SELINUX
++//config:	depends on SELINUX || ANDROID_TOYBOX
+ //config:	help
+ //config:	Enable support to get SELinux boolean values.
+ 

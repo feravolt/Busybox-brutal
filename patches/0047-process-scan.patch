@@ -1,0 +1,67 @@
+diff --git a/libbb/procps.c b/libbb/procps.c
+index de640d29e09590165898196e12b30427235a4592..57776ccf4cceb97303fef3b25b411c866b02be38 100644
+--- a/libbb/procps.c
++++ b/libbb/procps.c
+@@ -335,7 +335,18 @@ procps_status_t* FAST_FUNC procps_scan(procps_status_t* sp, int flags)
+ 			filename_tail = filename + sprintf(filename, "/proc/%u/task/%u/", sp->main_thread_pid, pid);
+ 		else
+ #endif
+-			filename_tail = filename + sprintf(filename, "/proc/%u/", pid);
++		{
++			/* /proc already supplied the decimal name. Avoid formatting
++			 * the PID again for every process on every scan. */
++			size_t len = strlen(entry->d_name);
++			if (len > sizeof(unsigned) * 3)
++				continue;
++			memcpy(filename, "/proc/", 6);
++			memcpy(filename + 6, entry->d_name, len);
++			filename_tail = filename + 6 + len;
++			*filename_tail++ = '/';
++			*filename_tail = '\0';
++		}
+ 
+ 		if (flags & PSSCAN_UIDGID) {
+ 			struct stat sb;
+@@ -367,13 +378,20 @@ procps_status_t* FAST_FUNC procps_scan(procps_status_t* sp, int flags)
+ 			if (n < 0)
+ 				continue; /* process probably exited */
+ 			cp = strrchr(buf, ')'); /* split into "PID (cmd" and "<rest>" */
+-			/*if (!cp || cp[1] != ' ')
+-				continue;*/
++			if (!cp || cp[1] != ' ')
++				continue;
+ 			cp[0] = '\0';
+ 			BUILD_BUG_ON(sizeof(sp->comm) < 16);
+ 			comm1 = strchr(buf, '(');
+-			/*if (comm1)*/
+-				safe_strncpy(sp->comm, comm1 + 1, sizeof(sp->comm));
++			if (!comm1)
++				continue;
++			safe_strncpy(sp->comm, comm1 + 1, sizeof(sp->comm));
++			/* pidof, killall and name-only scans need just comm here. */
++			if (!(flags & (PSSCAN_PPID | PSSCAN_PGID | PSSCAN_SID
++				| PSSCAN_STATE | PSSCAN_VSZ | PSSCAN_RSS | PSSCAN_STIME
++				| PSSCAN_UTIME | PSSCAN_START_TIME | PSSCAN_TTY
++				| PSSCAN_NICE | PSSCAN_CPU)))
++				goto have_stat;
+ 
+ #if !ENABLE_FEATURE_FAST_TOP
+ 			n = sscanf(cp+2,
+@@ -470,6 +488,7 @@ procps_status_t* FAST_FUNC procps_scan(procps_status_t* sp, int flags)
+ 			}
+ 		}
+ 
++ have_stat:
+ #if ENABLE_FEATURE_TOPMEM
+ 		if (flags & PSSCAN_SMAPS)
+ 			procps_read_smaps(pid, sp);
+@@ -560,7 +579,8 @@ int FAST_FUNC read_cmdline(char *buf, int col, unsigned pid, const char *comm)
+ 	int sz;
+ 	char filename[sizeof("/proc/%u/cmdline") + sizeof(int)*3];
+ 
+-	sprintf(filename, "/proc/%u/cmdline", pid);
++	memcpy(filename, "/proc/", 6);
++	strcpy(utoa_to_buf(pid, filename + 6, sizeof(unsigned) * 3), "/cmdline");
+ 	sz = open_read_close(filename, buf, col - 1);
+ 	if (sz < 0)
+ 		return sz;

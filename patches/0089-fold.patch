@@ -1,0 +1,69 @@
+diff --git a/coreutils/fold.c b/coreutils/fold.c
+index 8112fe911054ee30da968285b2ebefffedd631fa..ed20f2a90d87ec54c510bbbab17b843a698c4879 100644
+--- a/coreutils/fold.c
++++ b/coreutils/fold.c
+@@ -75,6 +75,7 @@ int fold_main(int argc, char **argv) MAIN_EXTERNALLY_VISIBLE;
+ int fold_main(int argc UNUSED_PARAM, char **argv)
+ {
+ 	char *line_out = NULL;
++	unsigned capacity = 0;
+ 	const char *w_opt = "80";
+ 	unsigned width;
+ 	exitcode_t exitcode = EXIT_SUCCESS;
+@@ -105,6 +106,8 @@ int fold_main(int argc UNUSED_PARAM, char **argv)
+ 
+ 	do {
+ 		FILE *istream = fopen_or_warn_stdin(*argv);
++		unsigned char *buf = NULL;
++		size_t pos = 0, len = 0;
+ 		int c;
+ 		unsigned column = 0;     /* Screen column where next char will go */
+ 		unsigned offset_out = 0; /* Index in 'line_out' for next char */
+@@ -114,10 +117,28 @@ int fold_main(int argc UNUSED_PARAM, char **argv)
+ 			continue;
+ 		}
+ 
+-		while ((c = getc(istream)) != EOF) {
+-			/* We grow line_out in chunks of 0x1000 bytes */
+-			if ((offset_out & 0xfff) == 0) {
+-				line_out = xrealloc(line_out, offset_out + 0x1000);
++		if (bb_regular_input(istream))
++			buf = xmalloc(16384);
++		for (;;) {
++			if (buf) {
++				if (pos == len) {
++					len = fread(buf, 1, 16384, istream);
++					if (!len)
++						break;
++					pos = 0;
++				}
++				c = buf[pos++];
++			} else {
++				c = getc(istream);
++				if (c == EOF)
++					break;
++			}
++			/* Keep the allocation across line breaks and files. */
++			if (offset_out == capacity) {
++				if (capacity > UINT_MAX / 2)
++					bb_die_memory_exhausted();
++				capacity = capacity ? capacity * 2 : 4096;
++				line_out = xrealloc(line_out, capacity);
+ 			}
+  rescan:
+ 			line_out[offset_out] = c;
+@@ -172,6 +193,7 @@ int fold_main(int argc UNUSED_PARAM, char **argv)
+ 			goto rescan;
+ 		} /* while (not EOF) */
+ 
++		free(buf);
+ 		if (offset_out) {
+ 			write2stdout(line_out, offset_out);
+ 		}
+@@ -182,5 +204,6 @@ int fold_main(int argc UNUSED_PARAM, char **argv)
+ 		}
+ 	} while (*++argv);
+ 
++	free(line_out);
+ 	fflush_stdout_and_exit(exitcode);
+ }

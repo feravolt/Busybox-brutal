@@ -1,0 +1,126 @@
+diff --git a/init/halt.c b/init/halt.c
+index 7aea8cfec316c154cb3eb487e7d41e30b9dd5a82..8cc5aca7246fcd4b7d9bb47681ee3946096a0737 100644
+--- a/init/halt.c
++++ b/init/halt.c
+@@ -24,6 +24,14 @@
+ //config:	help
+ //config:	Stop all processes and reboot the system.
+ //config:
++//config:config FEATURE_HALT_WTMP
++//config:	bool "Write shutdown events to wtmp"
++//config:	default y
++//config:	depends on (HALT || POWEROFF || REBOOT) && FEATURE_WTMP
++//config:	help
++//config:	Disable this to keep shutdown commands independent of login
++//config:	accounting while allowing last to read existing wtmp files.
++//config:
+ //config:config FEATURE_WAIT_FOR_INIT
+ //config:	bool "Before signaling init, make sure it is ready for it"
+ //config:	default y
+@@ -65,13 +73,13 @@
+ //kbuild:lib-$(CONFIG_REBOOT) += halt.o
+ 
+ //usage:#define halt_trivial_usage
+-//usage:       "[-d DELAY] [-nf"IF_FEATURE_WTMP("w")"]"
++//usage:       "[-d DELAY] [-nf"IF_FEATURE_HALT_WTMP("w")"]"
+ //usage:#define halt_full_usage "\n\n"
+ //usage:       "Halt the system\n"
+ //usage:     "\n	-d SEC	Delay interval"
+ //usage:     "\n	-n	Do not sync"
+ //usage:     "\n	-f	Force (don't go through init)"
+-//usage:	IF_FEATURE_WTMP(
++//usage:	IF_FEATURE_HALT_WTMP(
+ //usage:     "\n	-w	Only write a wtmp record"
+ //usage:	)
+ //usage:
+@@ -94,7 +102,11 @@
+ #include "libbb.h"
+ #include "reboot.h"
+ 
+-#if ENABLE_FEATURE_WTMP
++#ifdef __BIONIC__
++#include "reboot.c"
++#endif
++
++#if ENABLE_FEATURE_HALT_WTMP
+ #include <sys/utsname.h>
+ 
+ static void write_wtmp(void)
+@@ -188,7 +200,7 @@ int halt_main(int argc UNUSED_PARAM, char **argv)
+ 		continue;
+ 
+ 	/* Parse and handle arguments */
+-	/* We support -w even if !ENABLE_FEATURE_WTMP,
++	/* We support -w even if !ENABLE_FEATURE_HALT_WTMP,
+ 	 * in order to not break scripts.
+ 	 * -i (shut down network interfaces) is ignored.
+ 	 */
+@@ -204,6 +216,29 @@ int halt_main(int argc UNUSED_PARAM, char **argv)
+ 	if (!(flags & 2)) /* no -n */
+ 		sync();
+ 
++#ifdef __BIONIC__
++	char *mode[4];
++	int c = 1;
++	mode[0] = strdup("reboot");
++	mode[1] = mode[2] = mode[3] = NULL;
++	switch (which) {
++	case 0:
++	case 1:
++		//-p for halt
++		mode[1] = strdup("-p");
++		c = 2;
++		break;
++	case 2:
++		//reboot
++		if (argc > 1) {
++			mode[1] = strdup(argv[1]);
++			c = 2;
++		}
++		break;
++	}
++	return reboot_android(c, mode);
++#endif
++
+ 	/* Perform action. */
+ 	rc = 1;
+ 	if (!(flags & 4)) { /* no -f */
+diff --git a/init/reboot.c b/init/reboot.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..55d859c426c49da02edac4bcdc02357ef62d5182
+--- /dev/null
++++ b/init/reboot.c
+@@ -0,0 +1,33 @@
++#include <stdio.h>
++#include <stdlib.h>
++#include <unistd.h>
++
++int reboot_android(int argc, char *argv[])
++{
++    int ret;
++
++    const char* restart_cmd = NULL;
++    char* prop_value;
++    char* prop_cmd;
++
++    restart_cmd = "reboot";
++    while (true) {
++        int c = getopt(argc, argv, "p");
++        if (c == EOF)
++            break;
++        switch (c) {
++        case 'p':
++            restart_cmd = "shutdown";
++            break;
++        }
++    }
++
++    if (argc > optind)
++        asprintf(&prop_value, "%s,%s", restart_cmd, argv[optind]);
++    else
++        asprintf(&prop_value, "%s", restart_cmd);
++
++    asprintf(&prop_cmd, "svc power %s", prop_value);
++    ret = execlp("sh", "sh", "-c", prop_cmd, NULL);
++    return ret;
++}

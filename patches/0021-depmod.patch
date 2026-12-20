@@ -1,0 +1,16 @@
+diff --git a/modutils/depmod.c b/modutils/depmod.c
+index 9b034db0a2254986f43360debf3517c269e93c88..d0ec82c58eb1d928a9ebe890ae20ed624202bd98 100644
+--- a/modutils/depmod.c
++++ b/modutils/depmod.c
+@@ -67,7 +67,10 @@ static int FAST_FUNC parse_module(struct recursive_state *state,
+ 	image = xmalloc_open_zipped_read_close(fname, &len);
+ 
+ 	e = moddb_get_or_create(modules, bb_get_last_path_component_nostrip(fname));
+-	e->name = xstrdup(fname + 2); /* skip "./" */
++	if (strncmp(fname, "./", 2) == 0)
++		e->name = xstrdup(fname + 2);
++	else
++		e->name = xstrdup(fname);
+ 
+ 	for (ptr = image; ptr < image + len - 10; ptr++) {
+ 		if (is_prefixed_with(ptr, "depends=")) {

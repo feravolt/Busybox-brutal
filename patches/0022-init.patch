@@ -1,0 +1,13 @@
+diff --git a/init/init.c b/init/init.c
+index bf823b2efb3841b184a92909070bd7ebac9505b5..b6913be8cab8653a13a2d083b5b2dc944d0a3f32 100644
+--- a/init/init.c
++++ b/init/init.c
+@@ -1113,7 +1113,7 @@ int init_main(int argc UNUSED_PARAM, char **argv)
+ 
+ 	/* Make sure environs is set to something sane */
+ 	putenv((char *) bb_PATH_root_path);
+-	putenv((char *) "SHELL=/bin/sh");
++	putenv((char *) "SHELL=/sbin/sh");
+ 	putenv((char *) "USER=root"); /* needed? why? */
+ 	/* Linux kernel sets HOME="/" when execing init,
+ 	 * and it can be overridden (but not unset?) on kernel's command line.

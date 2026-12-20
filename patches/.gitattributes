@@ -1,0 +1,4 @@
+*.patch -text -whitespace
+series text eol=lf
+topics text eol=lf
+base-commit text eol=lf

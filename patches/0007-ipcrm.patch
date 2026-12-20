@@ -1,0 +1,14 @@
+diff --git a/util-linux/ipcrm.c b/util-linux/ipcrm.c
+index 126221c836dac0f1c50f4db78d667d0e0bc48105..1b370da4dafdfaa64a0e53f8897436fd94d56388 100644
+--- a/util-linux/ipcrm.c
++++ b/util-linux/ipcrm.c
+@@ -28,7 +28,8 @@
+ #include <sys/msg.h>
+ #include <sys/sem.h>
+ 
+-#if defined(__GNU_LIBRARY__) && !defined(_SEM_SEMUN_UNDEFINED)
++#if (defined(__GNU_LIBRARY__) && !defined(_SEM_SEMUN_UNDEFINED)) || \
++    defined(__ANDROID__)
+ /* union semun is defined by including <sys/sem.h> */
+ #else
+ /* according to X/OPEN we have to define it ourselves */

@@ -1,0 +1,13 @@
+diff --git a/selinux/setsebool.c b/selinux/setsebool.c
+index 2af23acd7e72806c42ca5eed4c1a3e9f31d0581e..ed97b794473cc2e5ee60d1ad3f08d11d16a3bb5d 100644
+--- a/selinux/setsebool.c
++++ b/selinux/setsebool.c
+@@ -10,7 +10,7 @@
+ //config:config SETSEBOOL
+ //config:	bool "setsebool (1.7 kb)"
+ //config:	default n
+-//config:	depends on SELINUX
++//config:	depends on SELINUX || ANDROID_TOYBOX
+ //config:	help
+ //config:	Enable support for change boolean.
+ //config:	semanage and -P option is not supported yet.

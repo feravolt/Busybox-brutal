@@ -1,0 +1,13 @@
+diff --git a/miscutils/conspy.c b/miscutils/conspy.c
+index 21a498d0f7160a858d62e226ee4dd4a7f4db6aea..f04a7f6280c3de2ec89f91300145de4a1263e774 100644
+--- a/miscutils/conspy.c
++++ b/miscutils/conspy.c
+@@ -41,7 +41,7 @@
+ 
+ #include "libbb.h"
+ #include "common_bufsiz.h"
+-#include <sys/kd.h>
++#include <linux/kd.h>
+ 
+ #define ESC "\033"
+ #define CURSOR_ON	-1

@@ -1,0 +1,13 @@
+diff --git a/networking/tls.h b/networking/tls.h
+index e4c7090c87217ec54eed259254b1e3eaa1571884..e8b67b7cf445120e365c164a2fc0eef6e52c52f7 100644
+--- a/networking/tls.h
++++ b/networking/tls.h
+@@ -25,7 +25,7 @@
+ #undef  USE_SEED
+ /* pstm: multiprecision numbers */
+ #undef  DISABLE_PSTM
+-#if defined(__GNUC__) && defined(__i386__)
++#if defined(__GNUC__) && defined(__i386__) && !defined(__ANDROID__)
+   /* PSTM_X86 works correctly. +25 bytes. */
+ # define PSTM_32BIT
+ # define PSTM_X86

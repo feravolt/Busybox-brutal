@@ -1,0 +1,15 @@
+diff --git a/libbb/hash_sha1_hwaccel_x86-32.S b/libbb/hash_sha1_hwaccel_x86-32.S
+index 7455a29f018ac81168fc0c18579d40e41372212e..f712b4ea58e205ec9d828064e784fa66bd91db59 100644
+--- a/libbb/hash_sha1_hwaccel_x86-32.S
++++ b/libbb/hash_sha1_hwaccel_x86-32.S
+@@ -43,6 +43,10 @@
+ 
+ 	.balign	8	# allow decoders to fetch at least 2 first insns
+ sha1_process_block64_shaNI:
++#ifdef __ANDROID__
++	/* Android i386 uses the stack ABI, not BusyBox's regparm(3). */
++	movl	4(%esp), %eax
++#endif
+ 	/* load initial hash values */
+ 	movu128		76(%eax), ABCD
+ 	xor128		E0, E0

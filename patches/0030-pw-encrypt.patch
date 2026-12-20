@@ -1,0 +1,13 @@
+diff --git a/libbb/pw_encrypt.c b/libbb/pw_encrypt.c
+index 7f51aa0174476019c5835fc2db8d12c0da5b3d68..cb11a7654631ec85a52a47c77161ced1839cad12 100644
+--- a/libbb/pw_encrypt.c
++++ b/libbb/pw_encrypt.c
+@@ -7,7 +7,7 @@
+  * Licensed under GPLv2 or later, see file LICENSE in this source tree.
+  */
+ #if !ENABLE_USE_BB_CRYPT
+-# if !defined(__FreeBSD__)
++# if !defined(__FreeBSD__) && !defined(__ANDROID__)
+ #  include <crypt.h>
+ # endif
+ #endif

@@ -1,0 +1,134 @@
+diff --git a/libbb/Config.src b/libbb/Config.src
+index 0ed96a15b6f05f73f28b08f8501a287b2899a687..45962c9ebc279ac52e8f5b98a34948585271d82f 100644
+--- a/libbb/Config.src
++++ b/libbb/Config.src
+@@ -5,6 +5,13 @@
+ 
+ comment "Library Tuning"
+ 
++config FEATURE_FAST_APPLET_LOOKUP
++	bool "Index all applet names for faster lookup"
++	default n
++	help
++	Store a 16-bit offset per command so dispatch can binary search the
++	sorted names directly. Leave disabled for the compact sparse index.
++
+ INSERT
+ 
+ choice
+diff --git a/applets/applet_tables.c b/applets/applet_tables.c
+index 66ef7e4ac349d0006015d1b39c8021b6e5a3ce86..a451ada97eaf6b88fd602fba89145b744019ec41 100644
+--- a/applets/applet_tables.c
++++ b/applets/applet_tables.c
+@@ -86,6 +86,9 @@ int main(int argc, char **argv)
+ 	if (NUM_APPLETS < 32)
+ 		KNOWN_APPNAME_OFFSETS = 0;
+ 
++	if (ENABLE_FEATURE_FAST_APPLET_LOOKUP)
++		KNOWN_APPNAME_OFFSETS = NUM_APPLETS;
++
+ 	qsort(applets, NUM_APPLETS, sizeof(applets[0]), cmp_name);
+ 
+ 	for (i = j = 0; i < NUM_APPLETS-1; ++i) {
+@@ -116,22 +119,19 @@ int main(int argc, char **argv)
+ 
+ 	printf("#define KNOWN_APPNAME_OFFSETS %u\n\n", KNOWN_APPNAME_OFFSETS);
+ 	if (KNOWN_APPNAME_OFFSETS > 0) {
+-		int ofs, offset[KNOWN_APPNAME_OFFSETS], index[KNOWN_APPNAME_OFFSETS];
+-		for (i = 0; i < KNOWN_APPNAME_OFFSETS; i++)
+-			index[i] = i * NUM_APPLETS / KNOWN_APPNAME_OFFSETS;
+-		ofs = 0;
++		size_t ofs = 0;
++		/* The sparse table omits the implicit offset of name zero. */
++		j = ENABLE_FEATURE_FAST_APPLET_LOOKUP ? 0 : 1;
++		printf("const uint16_t applet_nameofs[] ALIGN2 = {\n");
+ 		for (i = 0; i < NUM_APPLETS; i++) {
+-			for (j = 0; j < KNOWN_APPNAME_OFFSETS; j++)
+-				if (i == index[j])
+-					offset[j] = ofs;
++			if (i == j * NUM_APPLETS / KNOWN_APPNAME_OFFSETS) {
++				printf("%u,\n", (unsigned)ofs);
++				j++;
++			}
+ 			ofs += strlen(applets[i].name) + 1;
++			if (ofs > 0xffff)
++				return 1;
+ 		}
+-		/* If the list of names is too long refuse to proceed */
+-		if (ofs > 0xffff)
+-			return 1;
+-		printf("const uint16_t applet_nameofs[] ALIGN2 = {\n");
+-		for (i = 1; i < KNOWN_APPNAME_OFFSETS; i++)
+-			printf("%d,\n", offset[i]);
+ 		printf("};\n\n");
+ 	}
+ 
+diff --git a/libbb/appletlib.c b/libbb/appletlib.c
+index 34b74c3dfdbcec59372b9c2f5a56ae8e55f923eb..69ac5b6f0494969007043cbe95461b709612fdc0 100644
+--- a/libbb/appletlib.c
++++ b/libbb/appletlib.c
+@@ -151,6 +151,13 @@ void FAST_FUNC bb_show_usage(void)
+ 
+ 	if (ap < 0 || usage_string == NULL)
+ 		xfunc_die();
++#  if ENABLE_ANDROID_TOYBOX
++	if (applet_main[ap] == android_toybox_main) {
++		char *args[] = { (char *)"help", (char *)applet_name, NULL };
++		applet_name = args[0];
++		exit(android_toybox_main(2, args));
++	}
++#  endif
+ 	while (ap) {
+ 		while (*p++) continue;
+ 		ap--;
+@@ -178,6 +185,21 @@ void FAST_FUNC bb_show_usage(void)
+ 
+ int FAST_FUNC find_applet_by_name(const char *name)
+ {
++#if ENABLE_FEATURE_FAST_APPLET_LOOKUP && NUM_APPLETS > 0
++	unsigned low = 0, high = NUM_APPLETS;
++
++	while (low < high) {
++		unsigned mid = (low + high) / 2;
++		int cmp = strcmp(name, applet_names + applet_nameofs[mid]);
++		if (cmp == 0)
++			return mid;
++		if (cmp < 0)
++			high = mid;
++		else
++			low = mid + 1;
++	}
++	return -1;
++#else
+ 	unsigned i;
+ 	int j;
+ 	const char *p;
+@@ -239,6 +261,7 @@ int FAST_FUNC find_applet_by_name(const char *name)
+ 		i++;
+ 	}
+ 	return -1;
++#endif
+ }
+ 
+ 
+@@ -853,6 +876,20 @@ int busybox_main(int argc UNUSED_PARAM, char **argv)
+ 	if (is_prefixed_with(argv[1], "--list")) {
+ 		unsigned i = 0;
+ 		const char *a = applet_names;
++#  if ENABLE_FEATURE_FAST_APPLET_LOOKUP
++		/* --list is also used during module installation. Emit the
++		 * packed names with one write instead of two per applet. */
++		if (!argv[1][6]) {
++			size_t len = sizeof(applet_names) - 1;
++			char *list = xmemdup(a, len);
++			for (i = 0; i < len; i++)
++				if (!list[i])
++					list[i] = '\n';
++			full_write(STDOUT_FILENO, list, len);
++			free(list);
++			return 0;
++		}
++#  endif
+ 		while (*a) {
+ #  if ENABLE_FEATURE_INSTALLER
+ 			if (argv[1][6]) /* --list-full? */

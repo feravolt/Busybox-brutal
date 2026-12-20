@@ -1,0 +1,12 @@
+diff --git a/module/module.prop b/module/module.prop
+new file mode 100644
+index 0000000000000000000000000000000000000000..5095930639a080e3102acb82ab8def2d473e2b26
+--- /dev/null
++++ b/module/module.prop
+@@ -0,0 +1,6 @@
++id=busybox-brutal
++name=Brutal Busybox
++version=v1.39.0.4
++versionCode=13904
++author=FeraVolt
++description=Static BusyBox for ARMv7, ARM64, x86 and x86-64. Android NDK Clang with LTO and Polly. Based on BusyBox development sources.
