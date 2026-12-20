@@ -2674,7 +2674,7 @@ void XZALLOC_CONST_PTR(const void *pptr, size_t size) FAST_FUNC;
  * don't forget to change increment constant. */
 #define LIBBB_DEFAULT_LOGIN_SHELL  "-/sbin/sh"
 extern const char bb_default_login_shell[] ALIGN1;
-/* "/bin/sh" */
+/* "/sbin/sh" */
 #define DEFAULT_SHELL              (bb_default_login_shell+1)
 /* "sh" */
 #define DEFAULT_SHELL_SHORT_NAME   (bb_default_login_shell+7)
