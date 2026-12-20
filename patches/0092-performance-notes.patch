@@ -1,6 +1,6 @@
 diff --git a/docs/performance/1.39.0.4/README.md b/docs/performance/1.39.0.4/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..93c765ca3d46f992b971c1cdcb3bb0529a322b31
+index 0000000000000000000000000000000000000000..c9b8ec068dcb5580f61ec9e6416685248a809743
 --- /dev/null
 +++ b/docs/performance/1.39.0.4/README.md
 @@ -0,0 +1,58 @@
@@ -48,17 +48,17 @@ index 0000000000000000000000000000000000000000..93c765ca3d46f992b971c1cdcb3bb052
 +python3 docs/performance/1.39.0.4/summarize.py
 +```
 +
-+To repeat the timing run, use the original public ZIPs below. GitHub-hosted artifacts expire. The exact hashes are pinned in the measurement script and the first line of each data file.
++To repeat the timing run, use the original public ZIPs below. The earlier 1.39.0.3 artifact is subject to GitHub Actions retention. The exact hashes are pinned in the measurement script and the first line of each data file.
 +
 +Version | Source commit | Module SHA-256
 +---|---|---
 +[1.39.0.3](https://github.com/feravolt/Busybox-brutal/actions/runs/50605727795) | [2dbdd57e9](https://github.com/feravolt/Busybox-brutal/commit/2dbdd57e9b66e36b3b9d180bc47959ae3584f61a) | `ab2eb49c0eef68fdad98fe45a9c3580e668597f0476eebf24550d64e5ceb4cae`
-+[1.39.0.4](https://github.com/feravolt/Busybox-brutal/actions/runs/50615605379) | [6a4df66c7](https://github.com/feravolt/Busybox-brutal/commit/6a4df66c7ce740cf07c9f2faf03a76b6c2409b4b) | `623e83e9e33b5c52cc0dd06b556960fecce254fa7edd0a7b56650de00593a48d`
++[1.39.0.4](https://github.com/feravolt/Busybox-brutal/releases/tag/v1.39.0.4) | [6a4df66c7](https://github.com/feravolt/Busybox-brutal/commit/6a4df66c7ce740cf07c9f2faf03a76b6c2409b4b) | `623e83e9e33b5c52cc0dd06b556960fecce254fa7edd0a7b56650de00593a48d`
 +
 +On a matching Linux host, run as an ordinary user. Choose `arm7`, `arm8`, `x86` or `x86_64`. A host without 32-bit compatibility can use qemu-user, which will be identified in the metadata. Keep those timings separate from direct execution.
 +
 +```sh
 +gh api repos/feravolt/Busybox-brutal/actions/artifacts/17357303487/zip > previous.zip
-+gh api repos/feravolt/Busybox-brutal/actions/artifacts/17362116408/zip > current.zip
++curl -fL -o current.zip https://github.com/feravolt/Busybox-brutal/releases/download/v1.39.0.4/Brutal_busybox_v1.39.0.4_feravolt_multiarch.zip
 +python3 scripts/android/measure-speed.py arm8 previous.zip current.zip > arm8-repeat.jsonl
 +```

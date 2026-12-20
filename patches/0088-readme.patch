@@ -1,13 +1,16 @@
 diff --git a/README b/README
-index ada5935b9a48db8192461cb9f3803aca8b7e3f82..c920ff79c101efd2a0e750d7d7c29f98b666affe 100644
+index ada5935b9a48db8192461cb9f3803aca8b7e3f82..06e9dba1c5103f0c35975bb12e1963df7eb957ce 100644
 --- a/README
 +++ b/README
-@@ -1,3 +1,191 @@
+@@ -1,3 +1,197 @@
 +Brutal Busybox for Android
 +==========================
 +
 +Версия 1.39.0.4
 +---------------
++
++Скачать модуль для Magisk и KernelSU Next
++https://github.com/feravolt/Busybox-brutal/releases/download/v1.39.0.4/Brutal_busybox_v1.39.0.4_feravolt_multiarch.zip
 +
 +Один ZIP для Magisk и KernelSU Next. Установщик выбирает архитектуру
 +и сохраняет системные ссылки su и toybox. Цели сборки для ARMv7 и x86
@@ -63,13 +66,16 @@ index ada5935b9a48db8192461cb9f3803aca8b7e3f82..c920ff79c101efd2a0e750d7d7c29f98
 +Download and install
 +--------------------
 +
-+The Android BusyBox workflow builds a single Magisk / KernelSU Next module.
-+https://github.com/feravolt/Busybox-brutal/actions/workflows/android.yml
++Download the Magisk / KernelSU Next module from GitHub Releases.
++https://github.com/feravolt/Busybox-brutal/releases/tag/v1.39.0.4
 +
-+Select a successful master run and download
-+Brutal_busybox_v1.39.0.4_feravolt_multiarch.zip. Install the ZIP directly
-+from your module manager and reboot. The bin-* artifacts are intermediate
-+builds. System mounting must be enabled in the manager.
++Install Brutal_busybox_v1.39.0.4_feravolt_multiarch.zip from your
++module manager and reboot. System mounting must be enabled in the manager.
++The two GitHub source archives contain the code. Only the multiarch ZIP
++is installable as a module.
++
++Development builds and test logs are available in GitHub Actions.
++https://github.com/feravolt/Busybox-brutal/actions/workflows/android.yml
 +
 +The installer chooses a static binary from the primary device ABI.
 +
