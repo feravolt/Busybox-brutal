@@ -10,7 +10,7 @@ The elapsed time for one `top -b -n 1` sample rounded to **1.00×** on all four 
 
 - **Official BusyBox 1.39.0.git** at [2f228591f](https://git.busybox.net/busybox/commit/?id=2f228591fce684273a0210f85a24394e22447f77), the base of this release. The [build script](../../../../scripts/android/build-upstream.sh) extracts that exact Git tree and leaves the applet sources, libbb and makefiles untouched. It selects the tested commands, shell aliases and relevant features from the public profiles using `allnoconfig`. The original compiler flags select `-Oz`. The copy buffer is 4 KiB. No Brutal tuning flags, LTO, Polly or applet patches are applied.
 - **Android compatibility** comes from one forced [header](../../../../scripts/android/upstream-bionic.h). It supplies declarations for glob functions on API 24 and a missing signal-set helper, renames the upstream `strchrnul` fallback to avoid a Bionic collision on API 37 and uses the Android calling convention on i386. The build logs include the compiler, optimization level and hashes of the configuration and executable.
-- **Brutal 1.39.0.4** uses the 469-command binaries extracted directly from the [public module](https://github.com/feravolt/Busybox-brutal/actions/runs/50615605379) built at [6a4df66c7](https://github.com/feravolt/Busybox-brutal/commit/6a4df66c7ce740cf07c9f2faf03a76b6c2409b4b). Its ZIP SHA-256 is `623e83e9e33b5c52cc0dd06b556960fecce254fa7edd0a7b56650de00593a48d`.
+- **Brutal 1.39.0.4** uses the 469-command binaries extracted directly from the [public module](https://github.com/feravolt/Busybox-brutal/releases/tag/v1.39.0.4) built at [6a4df66c7](https://github.com/feravolt/Busybox-brutal/commit/6a4df66c7ce740cf07c9f2faf03a76b6c2409b4b). Its ZIP SHA-256 is `623e83e9e33b5c52cc0dd06b556960fecce254fa7edd0a7b56650de00593a48d`.
 - Both builds use static Bionic and Android NDK r30 (30.0.16248370), targeting API 24 on ARMv7 and x86 and API 37 on ARM64 and x86-64. The results combine the effects of code changes, compiler flags and build size. Attributing a gain to a single patch would require a separate comparison.
 
 ## Runners and evidence
@@ -50,10 +50,10 @@ bash scripts/android/build-upstream.sh "$abi"
 sha256sum "build/upstream-$abi/busybox"
 ```
 
-On a matching Linux CPU, put the corresponding executable in `build/upstream-$abi/busybox` and run the [measurement script](../../../../scripts/android/measure-speed.py) as an ordinary user. Use the exact published ZIP as `current.zip`. The first command below downloads it while the Actions artifact remains available. Compare both binary hashes with the first line of the checked-in JSONL file. If the script detects emulation, keep those results separate from native runs.
+On a matching Linux CPU, put the corresponding executable in `build/upstream-$abi/busybox` and run the [measurement script](../../../../scripts/android/measure-speed.py) as an ordinary user. Use the exact published ZIP as `current.zip`. The first command below downloads the module from GitHub Releases. Compare both binary hashes with the first line of the checked-in JSONL file. If the script detects emulation, keep those results separate from native runs.
 
 ```sh
-gh api repos/feravolt/Busybox-brutal/actions/artifacts/17362116408/zip > current.zip
+curl -fL -o current.zip https://github.com/feravolt/Busybox-brutal/releases/download/v1.39.0.4/Brutal_busybox_v1.39.0.4_feravolt_multiarch.zip
 abi=arm8
 python3 scripts/android/measure-speed.py --upstream "$abi" \
     "build/upstream-$abi/busybox" current.zip > "$abi-repeat.jsonl"

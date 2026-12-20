@@ -4,6 +4,9 @@ Brutal Busybox for Android
 Версия 1.39.0.4
 ---------------
 
+Скачать модуль для Magisk и KernelSU Next
+https://github.com/feravolt/Busybox-brutal/releases/download/v1.39.0.4/Brutal_busybox_v1.39.0.4_feravolt_multiarch.zip
+
 Один ZIP для Magisk и KernelSU Next. Установщик выбирает архитектуру
 и сохраняет системные ссылки su и toybox. Цели сборки для ARMv7 и x86
 соответствуют Android 7 (API 24), для ARM64 и x86-64 — Android 17 (API 37).
@@ -58,13 +61,16 @@ https://4pda.to/forum/index.php?showtopic=915158&st=100#entry95475185
 Download and install
 --------------------
 
-The Android BusyBox workflow builds a single Magisk / KernelSU Next module.
-https://github.com/feravolt/Busybox-brutal/actions/workflows/android.yml
+Download the Magisk / KernelSU Next module from GitHub Releases.
+https://github.com/feravolt/Busybox-brutal/releases/tag/v1.39.0.4
 
-Select a successful master run and download
-Brutal_busybox_v1.39.0.4_feravolt_multiarch.zip. Install the ZIP directly
-from your module manager and reboot. The bin-* artifacts are intermediate
-builds. System mounting must be enabled in the manager.
+Install Brutal_busybox_v1.39.0.4_feravolt_multiarch.zip from your
+module manager and reboot. System mounting must be enabled in the manager.
+The two GitHub source archives contain the code. Only the multiarch ZIP
+is installable as a module.
+
+Development builds and test logs are available in GitHub Actions.
+https://github.com/feravolt/Busybox-brutal/actions/workflows/android.yml
 
 The installer chooses a static binary from the primary device ABI.
 
