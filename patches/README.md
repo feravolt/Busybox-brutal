@@ -46,9 +46,11 @@ Shared declarations are in patches 0001–0003.
 
 Patches 0045–0068 and 0089–0090 cover dispatch, file and process handling and individual
 applets. The remaining patches cover the build, installer, inventories,
-tests, benchmarks, workflow and documentation. Patches 0091–0098 include
-the [Android timings](../docs/performance/1.39.0.4/), the measurement script
-and all four sets of raw samples.
+tests, benchmarks, workflow and documentation. Patches 0091–0098 contain
+the measurement and verification tools and the [comparison with
+1.39.0.3](../docs/performance/1.39.0.4/results.md). Patches 0099–0106 cover
+the [comparison with official BusyBox 1.39](../docs/performance/1.39.0.4/upstream/),
+including the upstream build script, Android header and all four sample sets.
 
 ## Maintaining the series
 

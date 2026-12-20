@@ -96,3 +96,11 @@
 0096-samples-arm64.patch docs/performance/1.39.0.4/arm8.jsonl
 0097-samples-x86.patch docs/performance/1.39.0.4/x86.jsonl
 0098-samples-x86-64.patch docs/performance/1.39.0.4/x86_64.jsonl
+0099-build-upstream.patch scripts/android/build-upstream.sh
+0100-upstream-bionic.patch scripts/android/upstream-bionic.h
+0101-upstream-method.patch docs/performance/1.39.0.4/upstream/README.md
+0102-upstream-results.patch docs/performance/1.39.0.4/upstream/results.md
+0103-upstream-armv7.patch docs/performance/1.39.0.4/upstream/arm7.jsonl
+0104-upstream-arm64.patch docs/performance/1.39.0.4/upstream/arm8.jsonl
+0105-upstream-x86.patch docs/performance/1.39.0.4/upstream/x86.jsonl
+0106-upstream-x86-64.patch docs/performance/1.39.0.4/upstream/x86_64.jsonl

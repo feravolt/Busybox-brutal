@@ -1,10 +1,14 @@
 diff --git a/docs/performance/1.39.0.4/README.md b/docs/performance/1.39.0.4/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..cc00f0545b72b1ef31c2345f996b27aae430daa0
+index 0000000000000000000000000000000000000000..93c765ca3d46f992b971c1cdcb3bb0529a322b31
 --- /dev/null
 +++ b/docs/performance/1.39.0.4/README.md
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,58 @@
 +# Brutal BusyBox 1.39.0.4 performance
++
++**[Official BusyBox 1.39 vs Brutal 1.39.0.4](upstream/README.md)** · [Results for all four ABIs](upstream/results.md)
++
++## Additional comparison with Brutal 1.39.0.3
 +
 +[All 40 workloads and per-ABI timings](results.md) · [GitHub Actions run](https://github.com/feravolt/Busybox-brutal/actions/runs/50617604959) · [Measurement script](../../../scripts/android/measure-speed.py)
 +
@@ -38,7 +42,7 @@ index 0000000000000000000000000000000000000000..cc00f0545b72b1ef31c2345f996b27aa
 +
 +## Verify the numbers
 +
-+Run this from the repository root with Python 3.9 or later. It recomputes both tables from the 2,560 pairs. Use `--write` to regenerate them.
++Run this from the repository root with Python 3.9 or later. It checks both comparisons, each with 2,560 pairs, and regenerates the upstream summary in the root README in write mode. Use `--write` to regenerate them.
 +
 +```sh
 +python3 docs/performance/1.39.0.4/summarize.py

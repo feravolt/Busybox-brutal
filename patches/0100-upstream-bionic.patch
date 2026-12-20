@@ -1,0 +1,29 @@
+diff --git a/scripts/android/upstream-bionic.h b/scripts/android/upstream-bionic.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..21f8534326a8de97acf258541180a37846f5ebb0
+--- /dev/null
++++ b/scripts/android/upstream-bionic.h
+@@ -0,0 +1,23 @@
++/* Declarations for static Bionic. No modifications to upstream source files. */
++#if defined(__ANDROID__) && !defined(__ASSEMBLER__)
++#include <signal.h>
++#include <string.h>
++#include <glob.h>
++#if __ANDROID_API__ < 28
++int glob(const char *, int, int (*)(const char *, int), glob_t *);
++void globfree(glob_t *);
++#else
++/* Preserve the upstream fallback without colliding with Bionic's symbol. */
++#define strchrnul bb_upstream_strchrnul
++#endif
++/* Bionic has no sigisemptyset(). */
++static inline int sigisemptyset(const sigset_t *set)
++{
++    static const sigset_t empty;
++    return memcmp(set, &empty, sizeof(*set)) == 0;
++}
++#ifdef __i386__
++/* Keep libc declarations on the Android i386 ABI. */
++#define FAST_FUNC
++#endif
++#endif

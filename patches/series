@@ -96,3 +96,11 @@
 0096-samples-arm64.patch
 0097-samples-x86.patch
 0098-samples-x86-64.patch
+0099-build-upstream.patch
+0100-upstream-bionic.patch
+0101-upstream-method.patch
+0102-upstream-results.patch
+0103-upstream-armv7.patch
+0104-upstream-arm64.patch
+0105-upstream-x86.patch
+0106-upstream-x86-64.patch

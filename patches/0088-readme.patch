@@ -1,8 +1,8 @@
 diff --git a/README b/README
-index ada5935b9a48db8192461cb9f3803aca8b7e3f82..db5e10d5b9a9473f876b457a2a703f1074f076c3 100644
+index ada5935b9a48db8192461cb9f3803aca8b7e3f82..c920ff79c101efd2a0e750d7d7c29f98b666affe 100644
 --- a/README
 +++ b/README
-@@ -1,3 +1,181 @@
+@@ -1,3 +1,191 @@
 +Brutal Busybox for Android
 +==========================
 +
@@ -24,31 +24,38 @@ index ada5935b9a48db8192461cb9f3803aca8b7e3f82..db5e10d5b9a9473f876b457a2a703f10
 +• GitHub Actions собирает и проверяет четыре архитектуры через QEMU.
 +  В patches/ лежат отдельные патчи, порядок применения и проверка серии.
 +
-+Скорость 1.39.0.4 относительно 1.39.0.3
-+----------------------------------------
++Официальный BusyBox 1.39 и Brutal 1.39.0.4
++------------------------------------------
++
++Обе сборки основаны на 2f228591f. Оригинал собран из официальных
++исходников с обычным для BusyBox флагом -Oz и набором команд для теста.
++Для Bionic подключён отдельный заголовок. Вторая сборка взята из
++публичного ZIP с 469 командами. У обеих один NDK r30 и одинаковые
++уровни API. Сравнение учитывает и код, и параметры сборки.
 +
 +Для каждой архитектуры обе версии запускались на одном ядре Linux
-+в GitHub Actions. В таблице медиана времени старой версии поделена на
-+медиану новой за 16 пар запусков. Значения ниже 1 означают замедление.
-+На телефоне результаты могут отличаться.
++в GitHub Actions без эмуляции. В таблице медиана времени оригинала
++поделена на медиану Brutal за 16 пар запусков. Значения ниже 1 означают
++замедление. На телефоне результаты могут отличаться.
 +
 +   Command                  ARMv7    ARM64      x86   x86-64
-+   ls -1 bigdir             2.25x    2.48x    2.99x    3.50x
-+   ls -la bigdir            1.25x    1.21x    1.15x    1.14x
++   ls -1 bigdir             2.26x    2.63x    2.67x    2.82x
++   ls -la bigdir            1.24x    1.20x    1.16x    1.10x
 +   top -b -n 1              1.00x    1.00x    1.00x    1.00x
-+   cmp text copy            3.22x    7.67x    8.39x    6.98x
-+   base64 < many            2.58x    3.08x    3.35x    2.95x
-+   tail -n 20 < many        8.36x    6.65x    4.25x    4.07x
-+   base64 -d < b64          1.33x    1.53x    1.62x    1.47x
-+   head -n 30000 < text     5.73x   10.87x    8.87x    7.44x
-+   tr a-z A-Z < text        0.85x    1.01x    0.78x    0.96x
++   cmp text copy            3.72x    5.43x    9.77x    5.86x
++   base64 < many            4.15x    4.04x    5.55x    4.10x
++   tail -n 20 < many        6.81x    5.24x    5.41x    5.72x
++   base64 -d < b64          1.32x    1.24x    1.75x    1.21x
++   head -n 30000 < text     5.75x    7.52x    8.66x    6.35x
++   tr a-z A-Z < text        2.14x    2.21x    2.52x    2.28x
 +
 +В bigdir 4096 файлов. В text 32 768 строк (1 867 776 байт), в many
 +в шесть раз больше. В b64 тот же text в Base64. Ввод из обычных файлов.
 +У top сохранена пауза 100 мс. Время одного кадра почти не изменилось.
++В тесте egrep на ARM64 Brutal занял примерно на 2% больше времени.
 +
-+Все 40 сценариев, время до и после, исходные данные и команды проверки
-+https://github.com/feravolt/Busybox-brutal/tree/master/docs/performance/1.39.0.4
++Все 40 сценариев для 28 команд, время до и после, данные и повтор теста
++https://github.com/feravolt/Busybox-brutal/tree/master/docs/performance/1.39.0.4/upstream
 +
 +Автор публикует сборки на 4PDA
 +https://4pda.to/forum/index.php?showtopic=915158&st=100#entry95475185
@@ -111,9 +118,12 @@ index ada5935b9a48db8192461cb9f3803aca8b7e3f82..db5e10d5b9a9473f876b457a2a703f10
 +Performance changes in 1.39.0.4
 +-------------------------------
 +
-+See docs/performance/1.39.0.4/ for per-ABI raw samples, median times,
-+regressions and reproduction instructions. The timings compare 1.39.0.3
-+with 1.39.0.4. The command count above uses the older 1.38.0.1 module.
++The primary report compares official BusyBox 1.39.0.git (2f228591f)
++with the public Brutal 1.39.0.4 module on each ABI. See
++docs/performance/1.39.0.4/upstream/ for all 40 workloads, raw samples,
++regressions and reproduction steps. The separate comparison with Brutal
++1.39.0.3 is in docs/performance/1.39.0.4/results.md. The command count
++above uses the older 1.38.0.1 module.
 +
 +ls avoids per-entry metadata queries for plain name listings. top reads
 +less process data for its initial CPU sample. tail scans regular files
