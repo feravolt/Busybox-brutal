@@ -13,6 +13,9 @@ Config.in
 # Never ignore these
 #
 !.gitignore
+!.github/
+# Windows also matches assembler sources against *.s.
+!/libbb/hash_*.S
 
 #
 # Normal output
