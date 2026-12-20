@@ -1,3 +1,52 @@
+Brutal Busybox for Android
+==========================
+
+The Android BusyBox workflow builds a single Magisk / KernelSU Next module.
+Open Actions > Android BusyBox, select a successful run, and download
+Brutal_busybox_v1.39.0.1_feravolt_multiarch.zip. Install the ZIP directly
+from your module manager and reboot. The bin-* artifacts are intermediate
+builds. System mounting must be enabled in the manager.
+
+The installer chooses a static binary from the primary device ABI.
+
+    Android ABI     Profile       NDK API    Module binary
+    armeabi-v7a     fera_arm7        23      busybox7
+    arm64-v8a       fera_arm8        35      busybox8
+    x86             fera_x86         23      busybox86
+    x86_64          fera_x86_64      35      busybox64
+
+The module installs to /system/xbin when present. On systems with only
+/system/bin, it skips links that would replace existing commands.
+
+Building from source
+--------------------
+
+Use a clean checkout on x86-64 Linux with GNU make, GCC, binutils, standard
+BusyBox build utilities, Python 3, qemu-user and Android NDK r30 (Linux).
+Set ANDROID_NDK_HOME to the extracted NDK directory.
+
+    export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
+    for abi in arm7 arm8 x86 x86_64; do
+        bash scripts/build-android.sh "$abi" || exit 1
+    done
+    bash scripts/check-android.sh
+    python3 scripts/package-android.py
+
+Each build uses its own build/<profile> directory. The binaries and final
+ZIP go to dist/. The smoke tests run the shells, check SHA-1 and SHA-256
+outputs, and simulate module installation under QEMU. Test mounting and
+rebooting separately on a device.
+
+This tree includes the Android changes directly. No patch series needs
+to be applied before building. The upstream development source is
+https://git.busybox.net/busybox/ (master). To review the Android changes
+against the imported 1.39 development snapshot, run
+
+    git diff 2f228591fce684273a0210f85a24394e22447f77 HEAD
+
+Upstream BusyBox README
+-----------------------
+
 Please see the LICENSE file for details on copying and usage.
 Please refer to the INSTALL file for instructions on how to build.
 
