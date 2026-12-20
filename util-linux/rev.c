@@ -95,15 +95,30 @@ int rev_main(int argc UNUSED_PARAM, char **argv)
 			/* Process and print it */
 #if ENABLE_UNICODE_SUPPORT
 			{
-				wchar_t *tmp = xmalloc(bufsize * sizeof(wchar_t));
-				/* Convert to wchar_t (might error out!) */
-				int len  = mbstowcs(tmp, buf, bufsize);
-				if (len >= 0) {
-					strrev(tmp, len);
-					/* Convert back to char */
-					wcstombs(buf, tmp, bufsize);
+				/* ASCII needs no multibyte conversion or wide scratch space. */
+				size_t n = 0;
+				while (buf[n] && (unsigned char)buf[n] < 0x80)
+					n++;
+				if (!buf[n]) {
+					size_t i = 0;
+					if (n && buf[n-1] == '\n')
+						n--;
+					while (i < n) {
+						char c = buf[i];
+						buf[i++] = buf[--n];
+						buf[n] = c;
+					}
+				} else {
+					wchar_t *tmp = xmalloc(bufsize * sizeof(wchar_t));
+					/* Convert to wchar_t (might error out!) */
+					int len  = mbstowcs(tmp, buf, bufsize);
+					if (len >= 0) {
+						strrev(tmp, len);
+						/* Convert back to char */
+						wcstombs(buf, tmp, bufsize);
+					}
+					free(tmp);
 				}
-				free(tmp);
 			}
 #else
 			strrev(buf, strlen(buf));

@@ -9,7 +9,7 @@ import json
 import lzma
 import os
 from pathlib import Path
-import re
+import resource
 import signal
 from statistics import median
 import subprocess as sp
@@ -35,7 +35,9 @@ def fixtures(previous):
     Path("math").write_text("17*42+11\n" * 3000)
     Path("lzop").write_bytes(sp.check_output(["busybox", "lzop", "-c", "small"], executable=previous))
     Path("empty").touch()
-    Path("records").write_bytes(b"")
+    Path("bigdir").mkdir()
+    for i in range(4096):
+        Path(f"bigdir/file-{i:05d}").touch()
     Path("msg").write_text("Subject: benchmark\nContent-type: text/plain\n\nsample\n")
     Path("stamp").touch()
     Path("gz").write_bytes(gzip.compress(text, mtime=0))
@@ -112,6 +114,7 @@ def workloads():
         yield [name], "many", 0, False
     for source, commands in {
         "numbers": ["sort", "sort -u", "sort -k1,1", "sort -n"],
+        "many": ["base64", "base64 -w 0", "base64 -w 64", "tail -n 20", "tail -n 10000"],
         "dups": ["uniq -d", "uniq -c", "uniq -u"],
         "small": ["hexdump -C", "hd", "xxd", "od -tx1", "bzip2 -c", "lzop -c"],
         "lzop": ["lzopcat", "unlzop -c"], "bin": ["strings -n 8", "tr -dc a-z", "wc -cm", "cat -v"],
@@ -168,6 +171,10 @@ def workloads():
         readlink -f link1
         realpath link1
         stat -c %s text
+        ls tree
+        ls -1 bigdir
+        ls -la bigdir
+        ls -ln bigdir
         ls -la tree
         ls -R tree
         find tree -type f
@@ -217,9 +224,9 @@ def workloads():
         "bbconfig", "fsync stamp", "setfattr -n user.hello -v abc stamp", "chgrp 0 stamp",
         "lsblk", "lsusb", "lspci", "lsscsi", "mount", "acpi", "ipcs -q",
         "sysctl kernel.ostype", "selinuxenabled",
-        "last -f records", "who records", "w records", "users records", "mknod node p",
+        "last", "who", "w", "users", "mknod node p",
         "pipe_progress", "shred -n 0 -z victim", "nohup /bin/true", "softlimit /bin/true",
-        "prlimit -p 1", "ionice -p 1", "uclampset -p 1", "ts -s", "reformime -i",
+        "ionice -p 1", "uclampset -p 1", "ts -s", "reformime -i",
         "envuidgid root /bin/true", "httpd -d hello%20there",
         "mktemp -d dir.XXXXXX", "killall -l", "setarch linux64 /bin/true",
     ):
@@ -229,11 +236,14 @@ def workloads():
             args[1] = str(os.getgid())
         source = {"ts": "small", "reformime": "msg", "pipe_progress": "text"}.get(name, "empty")
         yield args, source, int(name == "selinuxenabled"), name in (
-            "bbconfig", "mount", "lsblk", "acpi", "prlimit", "ts", "mktemp", "ipcs", "uclampset")
+            "last", "who", "w", "users", "bbconfig", "mount", "lsblk", "acpi", "ts", "mktemp", "ipcs", "uclampset")
+    # The named path does not exist. Exercise option handling only,
+    # never issue a trim on a host filesystem.
+    yield ["fstrim", "missing/mountpoint"], "empty", 1, False
     for name in ("false", "tty"):
         yield [name], "empty", 1, False
     for command in ("ps", "minips", "free", "uptime", "vmstat", "df .", "uuidgen", "shuf -i 1-30000",
-                    "lsmod", "iostat", "top -b -n 1", "pwdx 1", "ps -A"):
+                    "lsmod", "iostat", "top -b -n 1", "top -b -d 0 -n 10", "pwdx 1", "ps -A"):
         yield command.split(), "empty", 0, True
     for command in (
         "readelf -a /bin/true", "ar t tiny.a", "dpkg-deb -c pkg.deb",
@@ -282,10 +292,13 @@ def signature(proc, args, volatile):
     out = proc.stdout
     if name == "--help" and out.startswith(b"BusyBox v"):
         out = out.partition(b"\n")[2]
-    if name in ("cp", "install", "dd") and "out" in " ".join(args):
+    if name in ("cp", "install", "dd") and ("out" in args or "of=out" in args):
         out += Path("out").read_bytes()
     if name == "split":
         out += b"".join(p.read_bytes() for p in sorted(Path(".").glob("part*")))
+    if name == "top" and proc.returncode == 0:
+        if not all(field in out for field in (b"Mem:", b"CPU:", b"PID", b"COMMAND")):
+            raise RuntimeError("missing top fields")
     if volatile:
         return (proc.returncode,)
     err = b"" if name in ("time", "dd") else proc.stderr
@@ -309,11 +322,19 @@ def check(paths, args, stream, status, volatile):
 
 def measure(paths, args, stream, rounds, status):
     # Pair wall times, reverse order every round and leave setup outside the timer.
-    def sample(path):
+    def child_cpu():
+        usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+        return usage.ru_utime + usage.ru_stime
+
+    cpu = [[], []]
+
+    def sample(path, index):
         reset(args)
+        initial = child_cpu()
         start = perf_counter_ns()
         proc = run(path, args, stream, sp.PIPE if args[0] == "printf" else sp.DEVNULL)
         elapsed = perf_counter_ns() - start
+        cpu[index].append((child_cpu() - initial) * 1000000)
         if status is not None and proc.returncode != status:
             raise RuntimeError(f"unexpected exit {proc.returncode}")
         return elapsed / 1000
@@ -321,11 +342,14 @@ def measure(paths, args, stream, rounds, status):
     samples = [[], []]
     for i in range(rounds):
         for j in (i % 2, 1 - i % 2):
-            samples[j].append(sample(paths[j]))
+            samples[j].append(sample(paths[j], j))
     before, after = samples
     ratio = median(b / a for a, b in zip(before, after))
     slower = sum(b > a for a, b in zip(before, after))
-    return [round(median(before)), round(median(after)), round(ratio, 3), slower, rounds]
+    times = [round(median(before)), round(median(after)), round(ratio, 3), slower, rounds]
+    if args[0] != "--help":
+        times.extend(round(median(values)) for values in cpu)
+    return times
 
 
 def investigate(paths, args, source, status, volatile, rounds):

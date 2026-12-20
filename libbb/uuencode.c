@@ -52,31 +52,26 @@ void FAST_FUNC bb_uuencode(char *p, const void *src, int length, const char *tbl
 {
 	const unsigned char *s = src;
 
-	/* Transform the 3x8 bits to 4x6 bits */
-	while (length > 0) {
-		unsigned s1, s2;
-
-		/* Are s[1], s[2] valid or should be assumed 0? */
-		s1 = s2 = 0;
-		length -= 3; /* can be >=0, -1, -2 */
-		if (length >= -1) {
-			s1 = s[1];
-			if (length >= 0)
-				s2 = s[2];
-		}
-		*p++ = tbl[s[0] >> 2];
-		*p++ = tbl[((s[0] & 3) << 4) + (s1 >> 4)];
-		*p++ = tbl[((s1 & 0xf) << 2) + (s2 >> 6)];
-		*p++ = tbl[s2 & 0x3f];
+	/* Load the entire triple before writing: the input and output
+	 * regions can overlap in the base64 applet. No padding checks
+	 * are needed inside the hot loop. */
+	while (length >= 3) {
+		unsigned v = ((unsigned)s[0] << 16) | ((unsigned)s[1] << 8) | s[2];
+		*p++ = tbl[v >> 18];
+		*p++ = tbl[(v >> 12) & 63];
+		*p++ = tbl[(v >> 6) & 63];
+		*p++ = tbl[v & 63];
 		s += 3;
+		length -= 3;
 	}
-	/* Zero-terminate */
+	if (length) {
+		unsigned first = s[0], second = length == 2 ? s[1] : 0;
+		*p++ = tbl[first >> 2];
+		*p++ = tbl[((first & 3) << 4) | (second >> 4)];
+		*p++ = length == 2 ? tbl[(second & 15) << 2] : tbl[64];
+		*p++ = tbl[64];
+	}
 	*p = '\0';
-	/* If length is -2 or -1, pad last char or two */
-	while (length) {
-		*--p = tbl[64];
-		length++;
-	}
 }
 
 /*
@@ -220,13 +215,27 @@ void FAST_FUNC read_base64(FILE *src_stream, FILE *dst_stream, int flags)
 	char buf[BUFFER_SIZE + 2];
 	int term_seen = 0;
 	int in_count = 0;
+	unsigned char input[4096];
+	size_t pos = 0, size = 0;
+	/* MIME and uuencode have stop markers. Their callers may resume
+	 * reading the stream. Only batch a complete regular input file. */
+	bool batch = exit_char == EOF && !uu_style_end && bb_regular_input(src_stream);
 
 	while (1) {
 		char *out_tail;
 		const char *in_tail;
 
 		while (in_count < BUFFER_SIZE) {
-			int ch = fgetc(src_stream);
+			int ch;
+			if (batch) {
+				if (pos == size) {
+					size = fread(input, 1, sizeof(input), src_stream);
+					pos = 0;
+				}
+				ch = pos < size ? input[pos++] : EOF;
+			} else {
+				ch = fgetc(src_stream);
+			}
 			if (ch == exit_char) {
 				if (in_count == 0)
 					return;

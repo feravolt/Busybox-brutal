@@ -365,6 +365,8 @@ struct globals {
 #if ENABLE_FEATURE_LS_TIMESTAMPS
 	/* Do time() just once. Saves one syscall per file for "ls -l" */
 	time_t current_time_t;
+	time_t cached_time;
+	char time_text[32];
 #endif
 } FIX_ALIASING;
 #define G (*(struct globals*)bb_common_bufsiz1)
@@ -642,19 +644,23 @@ static NOINLINE unsigned display_single(const struct dnode *dn)
 			column += printf("%s ", buf);
 		} else { /* ordinary time format */
 			/* G.current_time_t is ~== time(NULL) */
-			char *filetime = ctime(&dn->dn_time);
-			/* filetime's format: "Wed Jun 30 21:49:08 1993\n" */
-			time_t age = G.current_time_t - dn->dn_time;
-			if (age < 3600L * 24 * 365 / 2 && age > -15 * 60) {
-				/* less than 6 months old */
-				/* "mmm dd hh:mm " */
-				printf("%.12s ", filetime + 4);
-			} else {
-				/* "mmm dd  yyyy " */
-				/* "mmm dd yyyyy " after year 9999 :) */
-				strchr(filetime + 20, '\n')[0] = ' ';
-				printf("%.7s%6s", filetime + 4, filetime + 20);
+			if (!G.time_text[0] || G.cached_time != dn->dn_time) {
+				char *filetime = ctime(&dn->dn_time);
+				/* filetime's format: "Wed Jun 30 21:49:08 1993\n" */
+				time_t age = G.current_time_t - dn->dn_time;
+				if (age < 3600L * 24 * 365 / 2 && age > -15 * 60) {
+					/* less than 6 months old */
+					/* "mmm dd hh:mm " */
+					snprintf(G.time_text, sizeof(G.time_text), "%.12s ", filetime + 4);
+				} else {
+					/* "mmm dd  yyyy " */
+					/* "mmm dd yyyyy " after year 9999 :) */
+					strchr(filetime + 20, '\n')[0] = ' ';
+					snprintf(G.time_text, sizeof(G.time_text), "%.7s%6s", filetime + 4, filetime + 20);
+				}
+				G.cached_time = dn->dn_time;
 			}
+			fputs_stdout(G.time_text);
 			column += 13;
 		}
 #endif
@@ -1003,6 +1009,8 @@ static struct dnode **scan_one_dir(const char *path, unsigned *nfiles_p)
 	struct dirent *entry;
 	DIR *dir;
 	unsigned i, nfiles;
+	bool names_only;
+	size_t prefix_len;
 
 	*nfiles_p = 0;
 	dir = warn_opendir(path);
@@ -1010,6 +1018,17 @@ static struct dnode **scan_one_dir(const char *path, unsigned *nfiles_p)
 		G.exit_code = EXIT_FAILURE;
 		return NULL;	/* could not open the dir */
 	}
+	/* No per-entry stat for name listings. Keep the full path for
+	 * metadata, symlinks, sorting by attributes and recursion. Without
+	 * search permission retain the original per-entry diagnostics. */
+	names_only = !G_show_color
+		&& !(option_mask32 & (OPT_l | OPT_n | OPT_g | OPT_i | OPT_s | OPT_F
+			| OPT_p | OPT_R | OPT_Z | OPT_S | OPT_t | OPT_u | OPT_c
+			| OPT_L | OPT_dirs_first | OPT_full_time))
+		&& access(path, X_OK) == 0;
+	prefix_len = strlen(path);
+	if (prefix_len && path[prefix_len - 1] != '/')
+		prefix_len++;
 	dn = NULL;
 	nfiles = 0;
 	while ((entry = readdir(dir)) != NULL) {
@@ -1025,13 +1044,19 @@ static struct dnode **scan_one_dir(const char *path, unsigned *nfiles_p)
 				continue; /* if only -A, skip . and .. but show other dotfiles */
 			}
 		}
-		fullname = concat_path_file(path, entry->d_name);
-		cur = my_stat(fullname, bb_basename(fullname), 0);
-		if (!cur) {
-			free(fullname);
-			continue;
+		if (names_only) {
+			size_t len = strlen(entry->d_name) + 1;
+			cur = xzalloc(sizeof(*cur) + len);
+			cur->name = cur->fullname = memcpy(cur + 1, entry->d_name, len);
+		} else {
+			fullname = concat_path_file(path, entry->d_name);
+			cur = my_stat(fullname, fullname + prefix_len, 0);
+			if (!cur) {
+				free(fullname);
+				continue;
+			}
+			cur->fname_allocated = 1;
 		}
-		cur->fname_allocated = 1;
 		cur->dn_next = dn;
 		dn = cur;
 		nfiles++;

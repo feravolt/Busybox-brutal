@@ -296,23 +296,21 @@ int baseNUM_main(int argc UNUSED_PARAM, char **argv)
 			flags = ((unsigned char)EOF) | BASE64_32;
 		read_base64(src_stream, stdout, flags);
 	} else {
-		enum {
-			SRC_BUF_SIZE = 3 * 5 * 32, /* this *MUST* be a multiple of 3 and 5 */
-			DST_BUF_SIZE = 8 * ((SRC_BUF_SIZE + 4) / 5), /* max growth on encode (base32 case) */
-		};
-		/* Use one buffer for both input and output:
-		 * encoding reads input "left-to-right",
-		 * it's safe to place source at the end of the buffer and
-		 * overwrite it while encoding, just be careful to have a gap.
-		 */
-		char dst_buf[((DST_BUF_SIZE + /*gap:*/ 16) /*round up to 16:*/ | 0xf) + 1];
-#define src_buf (dst_buf + sizeof(dst_buf) - SRC_BUF_SIZE)
-		int src_fd, rem;
+		/* Full blocks have to be a multiple of both 3 and 5. Keep the
+		 * short reads for pipes and terminals to preserve their latency. */
+		size_t block = bb_regular_input(src_stream) ? 15 * 1024 : 15 * 32;
+		size_t encoded = 8 * (block / 5);
+		char *dst_buf = xmalloc(encoded + 16);
+		char *src_buf = dst_buf + encoded + 16 - block;
+		/* Wrapping can add at most one newline per encoded character. */
+		char *wrapped = col ? xmalloc(2 * encoded) : NULL;
+		int src_fd;
+		unsigned rem;
 
 		src_fd = fileno(src_stream);
 		rem = 0;
 		while (1) {
-			size_t size = full_read(src_fd, src_buf, SRC_BUF_SIZE);
+			size_t size = full_read(src_fd, src_buf, block);
 			if ((ssize_t)size < 0)
 				bb_simple_perror_msg_and_die(bb_msg_read_error);
 			if (size == 0) {
@@ -332,25 +330,26 @@ int baseNUM_main(int argc UNUSED_PARAM, char **argv)
 			if (col == 0) {
 				fwrite(dst_buf, 1, size, stdout);
 			} else {
+				char *p = wrapped;
 				char *result = dst_buf;
-				if (rem == 0)
-					rem = col;
-				while (1) {
-					int out = size < rem ? size : rem;
-					rem -= out;
-					fwrite(result, 1, out, stdout);
-					if (rem != 0)
-						break;
-					bb_putchar('\n');
-					size -= out;
-					if (size == 0)
-						break;
-					result += out;
-					rem = col;
+				while (size) {
+					size_t chunk;
+					if (rem == 0)
+						rem = col;
+					chunk = MIN(size, rem);
+					memcpy(p, result, chunk);
+					p += chunk;
+					result += chunk;
+					size -= chunk;
+					rem -= chunk;
+					if (!rem)
+						*p++ = '\n';
 				}
+				fwrite(wrapped, 1, p - wrapped, stdout);
 			}
 		}
-#undef src_buf
+		free(wrapped);
+		free(dst_buf);
 	}
 
 	fflush_stdout_and_exit_SUCCESS();

@@ -34,10 +34,18 @@
 
 static void paste_files(FILE** files, int file_cnt, char* delims, int del_cnt)
 {
-	char **line = xmalloc(file_cnt * sizeof(char *));
+	struct column {
+		struct bb_record_reader reader;
+		char *line;
+		bool batch;
+	} *col = xzalloc(sizeof(*col) * file_cnt);
 	char delim;
 	int active_files = file_cnt;
 	int i;
+
+	/* A repeated '-' shares stdin across columns. Keep these reads ordered. */
+	for (i = 0; i < file_cnt; i++)
+		col[i].batch = files[i] != stdin && bb_regular_input(files[i]);
 
 	while (active_files > 0) {
 		int del_idx = 0;
@@ -45,8 +53,10 @@ static void paste_files(FILE** files, int file_cnt, char* delims, int del_cnt)
 
 		for (i = 0; i < file_cnt; ++i) {
 			if (files[i]) {
-				line[i] = xmalloc_fgetline(files[i]);
-				if (!line[i]) {
+				col[i].line = col[i].batch
+					? bb_next_record(&col[i].reader, files[i])
+					: xmalloc_fgetline(files[i]);
+				if (!col[i].line) {
 					fclose_if_not_stdin(files[i]);
 					files[i] = NULL;
 					--active_files;
@@ -54,7 +64,7 @@ static void paste_files(FILE** files, int file_cnt, char* delims, int del_cnt)
 					got_line = TRUE;
 				}
 			} else {
-				line[i] = NULL;
+				col[i].line = NULL;
 			}
 		}
 
@@ -62,9 +72,10 @@ static void paste_files(FILE** files, int file_cnt, char* delims, int del_cnt)
 			break;
 
 		for (i = 0; i < file_cnt; ++i) {
-			if (line[i]) {
-				fputs_stdout(line[i]);
-				free(line[i]);
+			if (col[i].line) {
+				fputs_stdout(col[i].line);
+				if (!col[i].batch)
+					free(col[i].line);
 			}
 			delim = '\n';
 			if (i != file_cnt - 1) {
@@ -76,7 +87,9 @@ static void paste_files(FILE** files, int file_cnt, char* delims, int del_cnt)
 				fputc(delim, stdout);
 		}
 	}
-	free(line);
+	for (i = 0; i < file_cnt; i++)
+		free(col[i].reader.buf);
+	free(col);
 }
 
 static void paste_files_separate(FILE** files, char* delims, int del_cnt)

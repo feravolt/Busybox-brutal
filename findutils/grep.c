@@ -357,6 +357,13 @@ static int grep_file(FILE *file)
 	int linenum = 0;
 	int nmatches = 0;
 #if !ENABLE_EXTRA_COMPAT
+	struct bb_record_reader reader = { 0 };
+	/* Context owns lines. Early-exit modes must not read ahead. */
+	bool batch = !(option_mask32 & (OPT_q | OPT_l | OPT_L | OPT_m))
+#if ENABLE_FEATURE_GREP_CONTEXT
+		&& !lines_before && !lines_after
+#endif
+		&& bb_regular_input(file);
 	char *line;
 #else
 	char *line = NULL;
@@ -375,7 +382,7 @@ static int grep_file(FILE *file)
 
 	while (
 #if !ENABLE_EXTRA_COMPAT
-		(line = xmalloc_fgetline(file)) != NULL
+		(line = batch ? bb_next_record(&reader, file) : xmalloc_fgetline(file)) != NULL
 #else
 		(line_len = bb_getline(&line, &line_alloc_len, file)) >= 0
 #endif
@@ -629,7 +636,8 @@ static int grep_file(FILE *file)
 
 #endif /* ENABLE_FEATURE_GREP_CONTEXT */
 #if !ENABLE_EXTRA_COMPAT
-		free(line);
+		if (!batch)
+			free(line);
 #endif
 		/* Did we print all context after last requested match? */
 		if ((option_mask32 & OPT_m)
@@ -639,6 +647,9 @@ static int grep_file(FILE *file)
 			break;
 		}
 	} /* while (read line) */
+#if !ENABLE_EXTRA_COMPAT
+	free(reader.buf);
+#endif
 
 	/* special-case file post-processing for options where we don't print line
 	 * matches, just filenames and possibly match counts */

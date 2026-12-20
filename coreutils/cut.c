@@ -103,11 +103,13 @@ static void cut_file(FILE *file, const char *delim, const char *odelim,
 		const struct cut_range *cut_list)
 {
 	char *line;
+	struct bb_record_reader reader = { 0 };
+	bool batch = bb_regular_input(file);
 	unsigned linenum = 0;	/* keep these zero-based to be consistent */
 	int first_print = 1;
 
 	/* go through every line in the file */
-	while ((line = xmalloc_fgetline(file)) != NULL) {
+	while ((line = batch ? bb_next_record(&reader, file) : xmalloc_fgetline(file)) != NULL) {
 
 		/* set up a list so we can keep track of what's been printed */
 		unsigned linelen = strlen(line);
@@ -309,8 +311,10 @@ static void cut_file(FILE *file, const char *delim, const char *odelim,
 		/* if we printed anything, finish with newline */
 		putchar('\n');
  next_line:
-		free(line);
+		if (!batch)
+			free(line);
 	} /* while (got line) */
+	free(reader.buf);
 
 	/* For -d$'\n' --output-delimiter=^, the overall output is still terminated with \n, not ^ */
 	if (!opt_REGEX && *delim == '\n' && !first_print)

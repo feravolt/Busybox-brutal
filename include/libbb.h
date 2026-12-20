@@ -1292,6 +1292,18 @@ extern char *xmalloc_fgetline_str(FILE *file, const char *terminating_string) FA
 extern char *xmalloc_fgets(FILE *file) FAST_FUNC RETURNS_MALLOC;
 /* Chops off '\n' from the end, unlike fgets: */
 extern char *xmalloc_fgetline(FILE *file) FAST_FUNC RETURNS_MALLOC;
+/* For a single consumer reading a regular file through EOF. Zero-initialize
+ * before use. The result lives until the next call. Free buf when done. */
+struct bb_record_reader {
+	char *buf;
+	size_t pos, end, capacity;
+};
+char *bb_next_record(struct bb_record_reader *r, FILE *file) FAST_FUNC;
+static ALWAYS_INLINE int bb_regular_input(FILE *file)
+{
+	struct stat st;
+	return fstat(fileno(file), &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0;
+}
 /* Same, but doesn't try to conserve space (may have some slack after the end) */
 /* extern char *xmalloc_fgetline_fast(FILE *file) FAST_FUNC RETURNS_MALLOC; */
 

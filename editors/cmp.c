@@ -56,7 +56,7 @@ int cmp_main(int argc UNUSED_PARAM, char **argv)
 	const char *filename1, *filename2 = "-";
 	unsigned long long skip1 = 0, skip2 = 0, char_pos = 0;
 	unsigned long long max_count = max_count;
-	int line_pos = 1; /* Hopefully won't overflow... */
+	unsigned line_pos = 1;
 	const char *fmt;
 	int c1, c2;
 	unsigned opt;
@@ -128,6 +128,46 @@ int cmp_main(int argc UNUSED_PARAM, char **argv)
 		while (skip1) { if (getc(fp1) == EOF) break; skip1--; }
 		while (skip2) { if (getc(fp2) == EOF) break; skip2--; }
 	}
+	/* Do not read past a mismatch on shared stdin or pipes. Keep -l on
+	 * the byte path since it needs to visit every differing pair. */
+	if (!(opt & CMP_OPT_l) && fp1 != stdin && fp2 != stdin
+	 && bb_regular_input(fp1) && bb_regular_input(fp2)
+	) {
+		enum { BLOCK = 16384 };
+		unsigned char *buf = xmalloc(2 * BLOCK);
+		unsigned long long left = (opt & CMP_OPT_n) ? max_count : ULLONG_MAX;
+
+		while (left) {
+			size_t want = left < BLOCK ? (size_t)left : BLOCK;
+			size_t n1 = fread(buf, 1, want, fp1);
+			size_t n2 = fread(buf + BLOCK, 1, want, fp2);
+			size_t same = MIN(n1, n2);
+			size_t i;
+
+			if (memcmp(buf, buf + BLOCK, same) != 0) {
+				for (i = 0; buf[i] == buf[BLOCK + i]; i++)
+					continue;
+				same = i;
+			}
+			if (!(opt & CMP_OPT_s)) {
+				for (i = 0; i < same; i++)
+					line_pos += (buf[i] == '\n');
+			}
+			char_pos += same;
+			if (same != n1 || same != n2) {
+				c1 = same < n1 ? buf[same] : EOF;
+				c2 = same < n2 ? buf[BLOCK + same] : EOF;
+				free(buf);
+				char_pos++;
+				goto different;
+			}
+			if (same < want)
+				break;
+			left -= same;
+		}
+		free(buf);
+		goto done;
+	}
 	do {
 		if ((opt & CMP_OPT_n) && max_count-- == 0)
 			break;
@@ -135,6 +175,7 @@ int cmp_main(int argc UNUSED_PARAM, char **argv)
 		c2 = getc(fp2);
 		++char_pos;
 		if (c1 != c2) {			/* Remember: a read error may have occurred. */
+ different:
 			retval = 1;		/* But assume the files are different for now. */
 			if (c2 == EOF) {
 				/* We know that fp1 isn't at EOF or in an error state.  But to
@@ -172,6 +213,7 @@ int cmp_main(int argc UNUSED_PARAM, char **argv)
 		}
 	} while (c1 != EOF);
 
+ done:
 	die_if_ferror(fp1, filename1);
 	die_if_ferror(fp2, filename2);
 

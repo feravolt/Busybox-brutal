@@ -99,6 +99,48 @@ static ssize_t tail_read(int fd, char *buf, size_t count)
 
 #define header_fmt_str "\n==> %s <==\n"
 
+/* On regular files find the requested boundary from the end. Only the
+ * first partial block needs to be written here. The rest can use sendfile.
+ * If the file shrinks during the scan, let the streaming code re-read it. */
+static bool tail_regular_lines(int fd, off_t end, unsigned count)
+{
+	enum { BLOCK = 16384 };
+	struct stat st;
+	char *block;
+	off_t pos = end;
+
+	if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size != end)
+		return false;
+	if (!count)
+		return true;
+	block = xmalloc(BLOCK);
+	while (pos) {
+		unsigned n = pos < BLOCK ? (unsigned)pos : BLOCK;
+		unsigned i = n - (pos == end); /* skip a final newline */
+
+		pos -= n;
+		xlseek(fd, pos, SEEK_SET);
+		if (full_read(fd, block, n) != n) {
+			free(block);
+			return false;
+		}
+		while (i) {
+			if (block[--i] == '\n' && --count == 0) {
+				i++;
+				break;
+			}
+		}
+		if (!count || !pos) {
+			xwrite(STDOUT_FILENO, block + i, n - i);
+			if (pos + n < end && bb_copyfd_eof(fd, STDOUT_FILENO) < 0)
+				G.exitcode = EXIT_FAILURE;
+			break;
+		}
+	}
+	free(block);
+	return true;
+}
+
 static unsigned eat_num(const char *p)
 {
 	if (*p == '-')
@@ -238,6 +280,8 @@ int tail_main(int argc, char **argv)
 					bb_copyfd_size(fd, STDOUT_FILENO, count);
 					continue;
 				}
+				if (!FOLLOW && tail_regular_lines(fd, current, count))
+					continue;
 #if 1 /* This is technically incorrect for *LONG* strings, but very useful */
 				/* Optimizing count-lines case if the file is seekable.
 				 * We assume the lines are <64k.

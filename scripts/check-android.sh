@@ -19,6 +19,21 @@ check_abi() {
         printf abc | "${bb[@]}" "$tool" | diff - <(printf abc | "$tool")
     done
     "${bb[@]}" :
+    # Both success and failure of simple integer comparisons matter in loops.
+    for tool in ash hush; do
+        "${bb[@]}" "$tool" -c 'i=0; while [ "$i" -lt 75 ]; do i=$((i+1)); done; test "$i" -eq 75'
+        "${bb[@]}" "$tool" -c '[ " -2 " -lt +1 ] && ! [ 8 -ge 9 ]'
+    done
+    printf 'a\nb\nlast' > "dist/$file.sample"
+    "${bb[@]}" tail -n 2 "dist/$file.sample" | cmp - <(printf 'b\nlast')
+    "${bb[@]}" cmp "dist/$file.sample" "dist/$file.sample"
+    "${bb[@]}" paste "dist/$file.sample" "dist/$file.sample" | cmp - <(printf 'a\ta\nb\tb\nlast\tlast\n')
+    "${bb[@]}" grep -Fc b "dist/$file.sample" | grep -Fx 1
+    "${bb[@]}" rev "dist/$file.sample" | cmp - <(printf 'a\nb\ntsal')
+    "${bb[@]}" base64 "dist/$file" > "dist/$file.b64"
+    "${bb[@]}" base64 -d "dist/$file.b64" | cmp - "dist/$file"
+    "${bb[@]}" top -b -n 2 -d 0 | grep 'PID.*COMMAND' > /dev/null
+    "${bb[@]}" ls -1 module | diff - <(ls -1 module)
     "${bb[@]}" printf '%08x\n' 1993 | grep -Fx '000007c9'
     "${bb[@]}" printf '%*.*f,%s\n' 6 2 5.25 ok | grep -Fx '  5.25,ok'
     if "${bb[@]}" printf '%d' oops >/dev/null 2>&1; then

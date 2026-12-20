@@ -3,7 +3,7 @@ Brutal Busybox for Android
 
 The Android BusyBox workflow builds a single Magisk / KernelSU Next module.
 Open Actions > Android BusyBox, select a successful run, and download
-Brutal_busybox_v1.39.0.3_feravolt_multiarch.zip. Install the ZIP directly
+Brutal_busybox_v1.39.0.4_feravolt_multiarch.zip. Install the ZIP directly
 from your module manager and reboot. The bin-* artifacts are intermediate
 builds. System mounting must be enabled in the manager.
 

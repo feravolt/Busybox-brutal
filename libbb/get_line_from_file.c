@@ -71,6 +71,47 @@ char* FAST_FUNC xmalloc_fgetline(FILE *file)
 	return c;
 }
 
+/* Same delimiters as xmalloc_fgetline. A file containing NULs but no
+ * newlines must only require space for its longest record, not the file. */
+char *FAST_FUNC bb_next_record(struct bb_record_reader *r, FILE *file)
+{
+	size_t start = r->pos;
+	size_t pos = start;
+
+	for (;;) {
+		size_t n;
+		while (pos < r->end) {
+			char c = r->buf[pos];
+			if (c == '\n' || c == '\0') {
+				r->buf[pos] = '\0';
+				r->pos = pos + 1;
+				return r->buf + start;
+			}
+			pos++;
+		}
+		/* Move a partial record only when refilling the buffer. */
+		if (start) {
+			pos -= start;
+			if (pos)
+				memmove(r->buf, r->buf + start, pos);
+			start = 0;
+		}
+		if (pos == r->capacity) {
+			if (pos > (SIZE_MAX - 1) / 2)
+				bb_die_memory_exhausted();
+			r->capacity = pos ? pos * 2 : 16384;
+			r->buf = xrealloc(r->buf, r->capacity + 1);
+		}
+		n = fread(r->buf + pos, 1, r->capacity - pos, file);
+		r->end = pos + n;
+		if (!n) {
+			r->pos = pos;
+			r->buf[pos] = '\0';
+			return pos ? r->buf : NULL;
+		}
+	}
+}
+
 #if 0
 /* GNUism getline() should be faster (not tested) than a loop with fgetc */
 
