@@ -4,10 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 case "${1:-}" in
-    arm7)   target=armv7a-linux-androideabi23; arch=arm;    name=busybox7 ;;
-    arm8)   target=aarch64-linux-android35;     arch=arm64;  name=busybox8 ;;
-    x86)    target=i686-linux-android23;        arch=i386;   name=busybox86 ;;
-    x86_64) target=x86_64-linux-android35;      arch=x86_64; name=busybox64 ;;
+    arm7)   target=armv7a-linux-androideabi24; arch=arm;    name=busybox7 ;;
+    arm8)   target=aarch64-linux-android37;     arch=arm64;  name=busybox8 ;;
+    x86)    target=i686-linux-android24;        arch=i386;   name=busybox86 ;;
+    x86_64) target=x86_64-linux-android37;      arch=x86_64; name=busybox64 ;;
     *) echo "Usage: $0 {arm7|arm8|x86|x86_64}" >&2; exit 2 ;;
 esac
 

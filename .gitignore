@@ -68,3 +68,6 @@ TAGS
 # Android build directories
 /build/
 /dist/
+
+# Local profiles
+/configs/fde_*_defconfig

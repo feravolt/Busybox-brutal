@@ -33,7 +33,7 @@ set_perm "$bb" 0 0 0755
 applets=$("$bb" --list) || abort "! Cannot run $binary"
 [ -n "$applets" ] || abort "! Empty applet list"
 while IFS= read -r applet; do
-    case "$applet" in ''|busybox|*/*|.|..) continue ;; esac
+    case "$applet" in ''|busybox|su|toybox|*/*|.|..) continue ;; esac
     if [ "$dest" = /system/bin ] && { [ -e "$dest/$applet" ] || [ -L "$dest/$applet" ]; }; then
         continue
     fi
