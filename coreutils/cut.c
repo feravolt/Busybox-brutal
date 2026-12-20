@@ -265,9 +265,13 @@ static void cut_file(FILE *file, const char *delim, const char *odelim,
 					} else
 #endif
 					{
-						end = next++;
-						if (line[end] != *delim)
+						char *sep = memchr(line + next, *delim, linelen - next);
+						if (!sep) {
+							next = linelen;
 							continue;
+						}
+						end = sep - line;
+						next = end + 1;
 					}
 					/* Got delimiter */
 					dcount++;
@@ -291,11 +295,11 @@ static void cut_file(FILE *file, const char *delim, const char *odelim,
 				if (end != start || !opt_REGEX)
 #endif
 				{
-					if (first_print) {
-						first_print = 0;
-						printf("%.*s", end - start, line + start);
-					} else
-						printf("%s%.*s", odelim, end - start, line + start);
+					if (!first_print)
+						fputs_stdout(odelim);
+					first_print = 0;
+					if (end > start)
+						fwrite(line + start, 1, end - start, stdout);
 				}
 				start = next;
 				//if (dcount == 0)

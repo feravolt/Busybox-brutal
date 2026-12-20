@@ -166,8 +166,8 @@ struct globals {
 
 	struct pipeline {
 		char *buf;  /* Space to hold string */
-		int idx;    /* Space used */
-		int len;    /* Space allocated */
+		size_t idx; /* Space used */
+		size_t len; /* Space allocated */
 	} pipeline;
 } FIX_ALIASING;
 #define G (*(struct globals*)bb_common_bufsiz1)
@@ -770,19 +770,41 @@ static void add_cmd(const char *cmdstr)
 
 #define PIPE_GROW 64
 
+/* The source is always the old pattern space or replacement text.
+ * Grow geometrically, even when an expression expands a long line. */
+static void pipe_reserve(size_t count)
+{
+	size_t size = G.pipeline.len;
+
+	if (count > SIZE_MAX - G.pipeline.idx)
+		bb_die_memory_exhausted();
+	if (size <= SIZE_MAX / 2)
+		size *= 2;
+	if (size < G.pipeline.idx + count)
+		size = G.pipeline.idx + count;
+	G.pipeline.buf = xrealloc(G.pipeline.buf, size);
+	G.pipeline.len = size;
+}
+
 static void pipe_putc(char c)
 {
-	if (G.pipeline.idx == G.pipeline.len) {
-		G.pipeline.buf = xrealloc(G.pipeline.buf,
-				G.pipeline.len + PIPE_GROW);
-		G.pipeline.len += PIPE_GROW;
-	}
+	if (G.pipeline.idx == G.pipeline.len)
+		pipe_reserve(1);
 	G.pipeline.buf[G.pipeline.idx++] = c;
+}
+
+static void pipe_append(const char *s, size_t count)
+{
+	if (count > G.pipeline.len - G.pipeline.idx)
+		pipe_reserve(count);
+	memcpy(G.pipeline.buf + G.pipeline.idx, s, count);
+	G.pipeline.idx += count;
 }
 
 static void do_subst_w_backrefs(char *line, char *replace)
 {
-	int i, j;
+	int i;
+	regoff_t j;
 
 	/* go through the replacement string */
 	for (i = 0; replace[i]; i++) {
@@ -793,8 +815,7 @@ static void do_subst_w_backrefs(char *line, char *replace)
 				/* print out the text held in G.regmatch[backref] */
 				if (G.regmatch[backref].rm_so != -1) {
 					j = G.regmatch[backref].rm_so;
-					while (j < G.regmatch[backref].rm_eo)
-						pipe_putc(line[j++]);
+					pipe_append(line + j, G.regmatch[backref].rm_eo - j);
 				}
 				continue;
 			}
@@ -808,8 +829,7 @@ static void do_subst_w_backrefs(char *line, char *replace)
 		/* if we find an unescaped '&' print out the whole matched text. */
 		if (replace[i] == '&') {
 			j = G.regmatch[0].rm_so;
-			while (j < G.regmatch[0].rm_eo)
-				pipe_putc(line[j++]);
+			pipe_append(line + j, G.regmatch[0].rm_eo - j);
 			continue;
 		}
 		/* Otherwise just output the character. */
@@ -850,9 +870,8 @@ static int do_subst_command(sed_cmd_t *sed_cmd, char **line_p)
 
 	/* Now loop through, substituting for matches */
 	do {
-		int start = G.regmatch[0].rm_so;
-		int end = G.regmatch[0].rm_eo;
-		int i;
+		regoff_t start = G.regmatch[0].rm_so;
+		regoff_t end = G.regmatch[0].rm_eo;
 
 		match_count++;
 
@@ -861,8 +880,8 @@ static int do_subst_command(sed_cmd_t *sed_cmd, char **line_p)
 		if (sed_cmd->which_match
 		 && (sed_cmd->which_match != match_count)
 		) {
-			for (i = 0; i < end; i++)
-				pipe_putc(*line++);
+			pipe_append(line, end);
+			line += end;
 			/* Null match? Print one more char */
 			if (start == end && *line)
 				pipe_putc(*line++);
@@ -870,8 +889,7 @@ static int do_subst_command(sed_cmd_t *sed_cmd, char **line_p)
 		}
 
 		/* Print everything before the match */
-		for (i = 0; i < start; i++)
-			pipe_putc(line[i]);
+		pipe_append(line, start);
 
 		/* Then print the substitution string,
 		 * unless we just matched empty string after non-empty one.
@@ -882,12 +900,12 @@ static int do_subst_command(sed_cmd_t *sed_cmd, char **line_p)
 		 */
 		if (prev_match_empty || start != 0 || start != end) {
 			//dbg("%d %d %d", prev_match_empty, start, end);
-			dbg("inserting replacement at %d in '%s'", start, line);
+			dbg("inserting replacement at %ld in '%s'", (long)start, line);
 			do_subst_w_backrefs(line, sed_cmd->string);
 			/* Flag that something has changed */
 			altered = 1;
 		} else {
-			dbg("NOT inserting replacement at %d in '%s'", start, line);
+			dbg("NOT inserting replacement at %ld in '%s'", (long)start, line);
 		}
 
 		/* If matched string is empty (f.e. "c*" pattern),
@@ -904,7 +922,7 @@ static int do_subst_command(sed_cmd_t *sed_cmd, char **line_p)
 		}
 
 		/* Advance past the match */
-		dbg("line += %d", end);
+		dbg("line += %ld", (long)end);
 		line += end;
 
 		/* if we're not doing this globally, get out now */
@@ -922,12 +940,7 @@ static int do_subst_command(sed_cmd_t *sed_cmd, char **line_p)
 	} while (regexec(current_regex, line, 10, G.regmatch, REG_NOTBOL) != REG_NOMATCH);
 
 	/* Copy rest of string into output pipeline */
-	while (1) {
-		char c = *line++;
-		pipe_putc(c);
-		if (c == '\0')
-			break;
-	}
+	pipe_append(line, strlen(line) + 1);
 
 	free(*line_p);
 	*line_p = G.pipeline.buf;

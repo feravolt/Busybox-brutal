@@ -330,7 +330,7 @@ int baseNUM_main(int argc UNUSED_PARAM, char **argv)
 			}
 
 			if (col == 0) {
-				fputs_stdout(dst_buf);
+				fwrite(dst_buf, 1, size, stdout);
 			} else {
 				char *result = dst_buf;
 				if (rem == 0)
@@ -338,9 +338,10 @@ int baseNUM_main(int argc UNUSED_PARAM, char **argv)
 				while (1) {
 					int out = size < rem ? size : rem;
 					rem -= out;
-					printf(rem != 0 ? "%.*s" : "%.*s\n", out, result);
+					fwrite(result, 1, out, stdout);
 					if (rem != 0)
 						break;
+					bb_putchar('\n');
 					size -= out;
 					if (size == 0)
 						break;

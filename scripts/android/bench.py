@@ -54,6 +54,13 @@ def compare(paths):
         for args in [["sort", "-z"], ["sort"], ["cut", "-d", "x", "-f1,3"],
                      ["sed", "s/xxx/123/"], ["wc", "-lc", "-", "-"]]:
             check(paths, args, data)
+        for args in (["awk", "{print length($0)}"], ["awk", "-v", "RS=x", "{print length($0)}"],
+                     ["sed", r"s/\(xxx\)/\1&\1/g"], ["sed", r"s/x*/y/g"],
+                     ["sed", "s/x/y/2"], ["sort", "-u"], ["sort", "-s", "-k1"]):
+            check(paths, args, data)
+        for applet in ("base64", "base32"):
+            for col in (0, 1, 3, 76, 640, 768, 9999):
+                check(paths, [applet, "-w", str(col)], data)
     print("Verified empty, NUL-separated, long, binary and unterminated records")
 
 
@@ -61,11 +68,12 @@ def bench(paths, rounds):
     # Interleave old and new runs. Warm up the file cache, compare output
     # first and send the timed output to /dev/null on both builds.
     cases = [
-        (["true"], 0, 40), (["--list"], 0, 20), (["--help", "xz"], 0, 5),
+        (["true"], 0, 80), (["--list"], 0, 20), (["--help", "xz"], 0, 5),
         (["wc", "-c"], 16, 1), (["wc", "-l"], 16, 1), (["wc"], 8, 1),
-        (["cat"], 16, 1), (["tr", "a-z", "A-Z"], 4, 1),
+        (["cat"], 16, 20), (["tr", "a-z", "A-Z"], 4, 1),
         (["cut", "-b", "2-12,16-57"], 4, 1), (["cut", "-f2"], 4, 1),
         (["sort"], 2, 1), (["sed", "-n", "/pattern/p"], 2, 1),
+        (["sed", r"s/\(.*\) pattern/\1=/"], 1, 1),
         (["grep", "-Fc", "pattern"], 4, 1),
         (["awk", "{s+=length($0)} END {print s}"], 2, 1),
         (["md5sum"], 8, 1), (["sha1sum"], 8, 1), (["sha256sum"], 8, 1),
@@ -98,7 +106,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("previous", type=Path)
     parser.add_argument("current", type=Path)
-    parser.add_argument("--rounds", type=int, default=7)
+    parser.add_argument("--rounds", type=int, default=11)
     opts = parser.parse_args()
     pair = [opts.previous.resolve(), opts.current.resolve()]
     compare(pair)

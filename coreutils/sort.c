@@ -456,6 +456,7 @@ int sort_main(int argc UNUSED_PARAM, char **argv)
 	llist_t *lst_k = NULL;
 	int i;
 	int linecount;
+	size_t capacity = 0;
 	unsigned opts;
 #if ENABLE_FEATURE_SORT_OPTIMIZE_MEMORY
 	bool can_drop_dups;
@@ -613,7 +614,15 @@ int sort_main(int argc UNUSED_PARAM, char **argv)
 #else
 //TODO: lighter version which only drops total dups if can_drop_dups == true
 #endif
-			lines = xrealloc_vector(lines, 6, linecount);
+			/* The table has no sentinel. Avoid clearing unused entries
+			 * and reallocating the entire array every 64 records. */
+			if ((size_t)linecount == capacity) {
+				size_t limit = MIN((size_t)INT_MAX, SIZE_MAX / sizeof(*lines));
+				if (capacity == limit)
+					bb_die_memory_exhausted();
+				capacity = capacity ? MIN(capacity + capacity / 2, limit) : 64;
+				lines = xrealloc(lines, capacity * sizeof(*lines));
+			}
 			lines[linecount++] = line;
 		}
 		fclose_if_not_stdin(fp);

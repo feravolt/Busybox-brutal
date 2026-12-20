@@ -2396,7 +2396,7 @@ static int awk_getline(rstream *rsm, var *v)
 	char *b;
 	regmatch_t pmatch[1];
 	int p, pp;
-	int fd, so, eo, retval, rp;
+	int so, eo, retval, rp;
 	char *m, *s;
 
 	debug_printf_eval("entered %s()\n", __func__);
@@ -2404,7 +2404,6 @@ static int awk_getline(rstream *rsm, var *v)
 	/* we're using our own buffer since we need access to accumulating
 	 * characters
 	 */
-	fd = fileno(rsm->F);
 	m = rsm->buffer;
 	if (!m)
 		m = qrealloc(m, 256, &rsm->size);
@@ -2428,10 +2427,10 @@ static int awk_getline(rstream *rsm, var *v)
 						break;
 				}
 			} else if (c != '\0') {
-				s = strchr(b+pp, c);
-				if (!s)
-					s = memchr(b+pp, '\0', p - pp);
-				if (s) {
+				/* An embedded NUL also terminates a record. The sentinel
+				 * at b[p] only marks the end of the buffered input. */
+				s = strchrnul(b + pp, c);
+				if (s != b + p) {
 					so = eo = s-b;
 					eo++;
 					break;
@@ -2458,7 +2457,7 @@ static int awk_getline(rstream *rsm, var *v)
 
 		b = m = qrealloc(m, p+128, &rsm->size);
 		pp = p;
-		p += safe_read(fd, b+p, rsm->size - p - 1);
+		p += safe_read(fileno(rsm->F), b+p, rsm->size - p - 1);
 		if (p < pp) {
 			p = 0;
 			retval = 0;
