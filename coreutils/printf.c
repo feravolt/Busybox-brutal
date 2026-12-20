@@ -130,28 +130,6 @@ static void FAST_FUNC conv_strtod(const char *arg, void *result)
 	}
 }
 
-/* Callers should check errno to detect errors */
-static unsigned long long my_xstrtoull(const char *arg)
-{
-	unsigned long long result;
-	if (multiconvert(arg, &result, conv_strtoull))
-		result = 0;
-	return result;
-}
-static long long my_xstrtoll(const char *arg)
-{
-	long long result;
-	if (multiconvert(arg, &result, conv_strtoll))
-		result = 0;
-	return result;
-}
-static double my_xstrtod(const char *arg)
-{
-	double result;
-	multiconvert(arg, &result, conv_strtod);
-	return result;
-}
-
 /* Handles %b; return 1 if output is to be short-circuited by \c */
 static int print_esc_string(const char *str)
 {
@@ -185,9 +163,10 @@ static int print_esc_string(const char *str)
 
 static void print_direc(char *format, unsigned fmt_length,
 		int field_width, int precision,
-		const char *argument)
+		const char *argument, int *conv_err)
 {
 	long long llv;
+	unsigned long long ullv;
 	double dv;
 	char saved;
 	char *have_prec, *have_width;
@@ -197,11 +176,11 @@ static void print_direc(char *format, unsigned fmt_length,
 
 	have_prec = strstr(format, ".*");
 	have_width = strchr(format, '*');
-	if (have_width - 1 == have_prec)
+	if (have_prec && have_width == have_prec + 1)
 		have_width = NULL;
 
-	/* multiconvert sets errno = 0, but %s needs it cleared */
-	errno = 0;
+	/* Capture conversion failures before stdio, which can change errno
+	 * even on a successful write (e.g. Bionic on redirected output). */
 
 	switch (format[fmt_length - 1]) {
 	case 'c':
@@ -209,7 +188,10 @@ static void print_direc(char *format, unsigned fmt_length,
 		break;
 	case 'd':
 	case 'i':
-		llv = my_xstrtoll(skip_whitespace(argument));
+		if (multiconvert(skip_whitespace(argument), &llv, conv_strtoll)) {
+			*conv_err = 1;
+			llv = 0;
+		}
  print_long:
 		if (!have_width) {
 			if (!have_prec)
@@ -227,7 +209,11 @@ static void print_direc(char *format, unsigned fmt_length,
 	case 'u':
 	case 'x':
 	case 'X':
-		llv = my_xstrtoull(skip_whitespace(argument));
+		if (multiconvert(skip_whitespace(argument), &ullv, conv_strtoull)) {
+			*conv_err = 1;
+			ullv = 0;
+		}
+		llv = ullv;
 		/* cheat: unsigned long and long have same width, so... */
 		goto print_long;
 	case 's':
@@ -256,7 +242,7 @@ static void print_direc(char *format, unsigned fmt_length,
 	case 'E':
 	case 'g':
 	case 'G':
-		dv = my_xstrtod(argument);
+		*conv_err |= multiconvert(argument, &dv, conv_strtod);
 		if (!have_width) {
 			if (!have_prec)
 				printf(format, dv);
@@ -353,6 +339,7 @@ static char **print_formatted(char *f, char **argv, int *conv_err)
 			}
 			/* Add "ll" if integer modifier, then print */
 			{
+				char short_fmt[64];
 				static const char format_chars[] ALIGN1 = "diouxXfeEgGcs";
 				char *p = (char*)strchr(format_chars, *f);
 				const char *arg = "0";
@@ -365,13 +352,16 @@ static char **print_formatted(char *f, char **argv, int *conv_err)
 				++direc_length;
 				if (p - format_chars <= 5) {
 					/* it is one of "diouxX" */
-					p = xmalloc(direc_length + 3);
+					/* Most integer formats fit here without a heap allocation. */
+					p = direc_length <= sizeof(short_fmt) - 3
+						? short_fmt : xmalloc((size_t)direc_length + 3);
 					memcpy(p, direc_start, direc_length);
 					p[direc_length + 1] = p[direc_length - 1];
 					p[direc_length - 1] = 'l';
 					p[direc_length] = 'l';
 					//bb_error_msg("<%s>", p);
 					direc_length += 2;
+					p[direc_length] = '\0';
 					direc_start = p;
 				} else {
 					if (p - format_chars >= 11) /* %c or %s? */
@@ -381,9 +371,9 @@ static char **print_formatted(char *f, char **argv, int *conv_err)
 				if (*argv)
 					arg = *argv++;
 				print_direc(direc_start, direc_length, field_width,
-							precision, arg);
-				*conv_err |= errno;
-				free(p);
+							precision, arg, conv_err);
+				if (p && p != short_fmt)
+					free(p);
 			}
 			break;
 		case '\\':
@@ -452,5 +442,5 @@ int printf_main(int argc UNUSED_PARAM, char **argv)
 	*/
 
 	return (argv2 < argv) /* if true, print_formatted errored out */
-		|| conv_err; /* print_formatted saw invalid number */
+		|| conv_err || ferror(stdout);
 }

@@ -32,8 +32,9 @@
 /* This is a NOEXEC applet. Be very careful! */
 
 struct lstring {
-	int size;
-	char buf[1];
+	struct lstring *next;
+	size_t size;
+	char buf[];
 };
 
 int tac_main(int argc, char **argv) MAIN_EXTERNALLY_VISIBLE;
@@ -41,8 +42,9 @@ int tac_main(int argc UNUSED_PARAM, char **argv)
 {
 	char **name;
 	FILE *f;
-	struct lstring *line = NULL;
-	llist_t *list = NULL;
+	struct lstring *list = NULL;
+	char *buf = NULL;
+	size_t capacity = 0;
 	int retval = EXIT_SUCCESS;
 
 #if ENABLE_DESKTOP
@@ -68,7 +70,7 @@ We support none, but at least we will complain or handle "--":
 		name++;
 
 	do {
-		int ch, i;
+		ssize_t len;
 
 		name--;
 		f = fopen_or_warn_stdin(*name);
@@ -78,40 +80,32 @@ We support none, but at least we will complain or handle "--":
 			continue;
 		}
 
-		errno = i = 0;
-		do {
-			ch = fgetc(f);
-			if (ch != EOF) {
-				if (!(i & 0x7f))
-					/* Grow on every 128th char */
-					line = xrealloc(line, i + 0x7f + sizeof(int) + 1);
-				line->buf[i++] = ch;
-			}
-			if (ch == '\n' || (ch == EOF && i != 0)) {
-				line = xrealloc(line, i + sizeof(int));
-				line->size = i;
-				llist_add_to(&list, line);
-				line = NULL;
-				i = 0;
-			}
-		} while (ch != EOF);
-		/* fgetc sets errno to ENOENT on EOF, we don't want
-		 * to warn on this non-error! */
-		if (errno && errno != ENOENT) {
+		/* getline preserves embedded NULs and reuses its scratch buffer.
+		 * Store each record and its link in a single allocation. */
+		while ((len = getline(&buf, &capacity, f)) >= 0) {
+			struct lstring *line = xmalloc(sizeof(*line) + len);
+
+			line->size = len;
+			memcpy(line->buf, buf, len);
+			line->next = list;
+			list = line;
+		}
+		/* Bionic can leave errno set after a successful stdio call. */
+		if (ferror(f) || !feof(f)) {
 			bb_simple_perror_msg(*name);
 			retval = EXIT_FAILURE;
 		}
+		fclose_if_not_stdin(f);
 	} while (name != argv);
+	free(buf);
 
 	while (list) {
-		line = (struct lstring *)list->data;
-		xwrite(STDOUT_FILENO, line->buf, line->size);
-		if (ENABLE_FEATURE_CLEAN_UP) {
-			free(llist_pop(&list));
-		} else {
-			list = list->link;
-		}
+		struct lstring *line = list;
+		list = line->next;
+		if (fwrite(line->buf, 1, line->size, stdout) != line->size)
+			bb_simple_perror_msg_and_die(bb_msg_write_error);
+		if (ENABLE_FEATURE_CLEAN_UP)
+			free(line);
 	}
-
-	return retval;
+	fflush_stdout_and_exit(retval);
 }

@@ -19,6 +19,13 @@ check_abi() {
         printf abc | "${bb[@]}" "$tool" | diff - <(printf abc | "$tool")
     done
     "${bb[@]}" :
+    "${bb[@]}" printf '%08x\n' 1993 | grep -Fx '000007c9'
+    "${bb[@]}" printf '%*.*f,%s\n' 6 2 5.25 ok | grep -Fx '  5.25,ok'
+    if "${bb[@]}" printf '%d' oops >/dev/null 2>&1; then
+        echo "printf accepted an invalid integer" >&2
+        return 1
+    fi
+    printf 'one\nb\0c\nlast' | "${bb[@]}" tac | cmp - <(printf 'lastb\0c\none\n')
     # Record boundaries, overlapping ranges, backreferences and carry
     # between blocks must survive the fast paths in the Android builds.
     printf 'b\0a\0' | "${bb[@]}" sort -z | cmp - <(printf 'a\0b\0')

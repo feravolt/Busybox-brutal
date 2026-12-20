@@ -92,7 +92,10 @@ def build(target, directory):
     toyflags = ["-funsigned-char", '-DTOYBOX_VENDOR="-android"', "-I" + str(out), "-I" + str(toy), "-I" + str(toy / "android/device")]
     add(toy / "main.c", toyflags + ["-Dmain=brutal_toybox_entry"], toys)
     for name in re.findall(r'"(lib/\w+\.c)"', (toy / "Android.bp").read_text()):
-        add(toy / name, toyflags, toys)
+        # Keep the previous level for the ARM64 Toybox hash routines.
+        # On the same native runner -O3 slowed sha224sum on 4 MiB inputs.
+        extra = ["-O2"] if name == "lib/hash.c" and target.startswith("aarch64-") else []
+        add(toy / name, toyflags + extra, toys)
     for folder, commands in {
         "android": "getenforce load_policy log restorecon runcon sendevent setenforce",
         "lsb": "md5sum",
