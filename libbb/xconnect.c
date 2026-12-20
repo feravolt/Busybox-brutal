@@ -10,9 +10,6 @@
 #include <sys/socket.h> /* netinet/in.h needs it */
 #include <netinet/in.h>
 #include <net/if.h>
-#include <sys/un.h>
-#include <netdb.h>
-#include "../libres/dietdns.h"
 #if ENABLE_IFPLUGD || ENABLE_FEATURE_MDEV_DAEMON || ENABLE_UEVENT
 # include <linux/netlink.h>
 #endif
@@ -115,28 +112,7 @@ void FAST_FUNC xconnect(int s, const struct sockaddr *s_addr, socklen_t addrlen)
 	}
 }
 
-/* Return port number for a service.
- * If "port" is a number use it as the port.
- * If "port" is a name it is looked up in /etc/services.
- * if NULL, return default_port
- */
-unsigned FAST_FUNC bb_lookup_port(const char *port, const char *protocol, unsigned port_nr)
-{
-	if (port) {
-		port_nr = bb_strtou(port, NULL, 10);
-		if (errno || port_nr > 65535) {
-			struct servent *tserv = getservbyname(port, protocol);
-			if (!tserv)
-				bb_error_msg_and_die("bad port '%s'", port);
-			port_nr = ntohs(tserv->s_port);
-		}
-	}
-	return (uint16_t)port_nr;
-}
-
-
 /* "New" networking API */
-
 
 int FAST_FUNC get_nport(const struct sockaddr *sa)
 {
@@ -279,7 +255,7 @@ IF_NOT_FEATURE_IPV6(sa_family_t af = AF_INET;)
 	 * for each possible socket type (tcp,udp,raw...): */
 	hint.ai_socktype = SOCK_STREAM;
 	hint.ai_flags = ai_flags & ~DIE_ON_ERROR;
-	rc = getaddrinfo(host, NULL, &hint, &result); /* hack to use dietlibc's resolver to work around static compile issue */
+	rc = getaddrinfo(host, NULL, &hint, &result);
 	if (rc || !result) {
 		bb_error_msg("bad address '%s'", org_host);
 		if (ai_flags & DIE_ON_ERROR)
@@ -306,7 +282,7 @@ IF_NOT_FEATURE_IPV6(sa_family_t af = AF_INET;)
 	set_nport(&r->u.sa, htons(port));
  ret:
 	if (result)
-		freeaddrinfo(result); /* hack to use dietlibc's resolver to work around static compile issue */
+		freeaddrinfo(result);
 	return r;
 }
 #if !ENABLE_FEATURE_IPV6
@@ -540,4 +516,30 @@ char* FAST_FUNC xmalloc_sockaddr2dotted(const struct sockaddr *sa)
 char* FAST_FUNC xmalloc_sockaddr2dotted_noport(const struct sockaddr *sa)
 {
 	return sockaddr2str(sa, NI_NUMERICHOST | NI_NUMERICSCOPE | IGNORE_PORT);
+}
+
+/* Non-mallocing (faster) function which prints IP to fixed buffer */
+int FAST_FUNC sockaddr2dotted_noport(char ipstr[DOTTED_IP_STR_SIZE], const struct sockaddr *sa)
+{
+	BUILD_BUG_ON(DOTTED_IP_STR_SIZE < sizeof("255.255.255.255"));
+	if (sa->sa_family == AF_INET) {
+		struct sockaddr_in *sin = (void*)sa;
+		// (struct in_addr*)
+		if (!inet_ntop(AF_INET, &sin->sin_addr, ipstr, DOTTED_IP_STR_SIZE))
+			goto err;
+		return ntohs(sin->sin_port);
+	}
+#if ENABLE_FEATURE_IPV6
+	BUILD_BUG_ON(DOTTED_IP_STR_SIZE < 46);
+	if (sa->sa_family == AF_INET6) {
+		struct sockaddr_in6 *sin6 = (void*)sa;
+		// (struct in6_addr*)
+		if (!inet_ntop(AF_INET6, &sin6->sin6_addr, ipstr, DOTTED_IP_STR_SIZE))
+			goto err;
+		return ntohs(sin6->sin6_port);
+	}
+#endif
+ err:
+	ipstr[0] = '\0';
+	return -1;
 }

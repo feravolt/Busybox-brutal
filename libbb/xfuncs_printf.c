@@ -30,6 +30,11 @@ void FAST_FUNC bb_die_memory_exhausted(void)
 	bb_simple_error_msg_and_die(bb_msg_memory_exhausted);
 }
 
+void FAST_FUNC bb_die_corrupted_data(void)
+{
+	bb_simple_error_msg_and_die("corrupted data");
+}
+
 #ifndef DMALLOC
 /* dmalloc provides variants of these that do abort() on failure.
  * Since dmalloc's prototypes overwrite the impls here as they are
@@ -110,6 +115,7 @@ void* FAST_FUNC xmemdup(const void *s, size_t n)
 
 void* FAST_FUNC mmap_read(int fd, size_t size)
 {
+	/* some NOMMU systems prefer MAP_PRIVATE over MAP_SHARED */
 	return mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
 }
 
@@ -139,24 +145,6 @@ FILE* FAST_FUNC xfopen(const char *path, const char *mode)
 	return fp;
 }
 
-// Die if we can't open a file and return a fd.
-int FAST_FUNC xopen3(const char *pathname, int flags, int mode)
-{
-	int ret;
-
-	ret = open(pathname, flags, mode);
-	if (ret < 0) {
-		bb_perror_msg_and_die("can't open '%s'", pathname);
-	}
-	return ret;
-}
-
-// Die if we can't open a file and return a fd.
-int FAST_FUNC xopen(const char *pathname, int flags)
-{
-	return xopen3(pathname, flags, 0666);
-}
-
 // Warn if we can't open a file and return a fd.
 int FAST_FUNC open3_or_warn(const char *pathname, int flags, int mode)
 {
@@ -164,7 +152,13 @@ int FAST_FUNC open3_or_warn(const char *pathname, int flags, int mode)
 
 	ret = open(pathname, flags, mode);
 	if (ret < 0) {
-		bb_perror_msg("can't open '%s'", pathname);
+		const char *msg = "can't open '%s'";
+		if (errno == EEXIST) { // probably O_CREAT|O_EXCL open?
+			msg = "can't create '%s'";
+			// "can't open FOO: File exists" - confusing
+			// "can't create FOO: File exists" - much better
+		}
+		bb_perror_msg(msg, pathname);
 	}
 	return ret;
 }
@@ -173,6 +167,24 @@ int FAST_FUNC open3_or_warn(const char *pathname, int flags, int mode)
 int FAST_FUNC open_or_warn(const char *pathname, int flags)
 {
 	return open3_or_warn(pathname, flags, 0666);
+}
+
+// Die if we can't open a file and return a fd.
+int FAST_FUNC xopen3(const char *pathname, int flags, int mode)
+{
+	int ret;
+
+	ret = open3_or_warn(pathname, flags, mode);
+	if (ret < 0) {
+		xfunc_die();
+	}
+	return ret;
+}
+
+// Die if we can't open a file and return a fd.
+int FAST_FUNC xopen(const char *pathname, int flags)
+{
+	return xopen3(pathname, flags, 0666);
 }
 
 /* Die if we can't open an existing file readonly with O_NONBLOCK
@@ -349,6 +361,22 @@ char* FAST_FUNC xasprintf(const char *format, ...)
 	return string_ptr;
 }
 
+char* FAST_FUNC xasprintf_and_free(char *allocated, const char *format, ...)
+{
+	va_list p;
+	int r;
+	char *string_ptr;
+
+	va_start(p, format);
+	r = vasprintf(&string_ptr, format, p);
+	va_end(p);
+
+	if (r < 0)
+		bb_die_memory_exhausted();
+	free(allocated);
+	return string_ptr;
+}
+
 void FAST_FUNC xsetenv(const char *key, const char *value)
 {
 	if (setenv(key, value, 1))
@@ -363,7 +391,7 @@ void FAST_FUNC bb_unsetenv(const char *var)
 	char onstack[128 - 16]; /* smaller stack setup code on x86 */
 	char *tp;
 
-	tp = strchr(var, '=');
+	tp = (char*)strchr(var, '=');
 	if (tp) {
 		/* In case var was putenv'ed, we can't replace '='
 		 * with NUL and unsetenv(var) - it won't work,
@@ -532,6 +560,40 @@ void FAST_FUNC xfstat(int fd, struct stat *stat_buf, const char *errmsg)
 		bb_simple_perror_msg_and_die(errmsg);
 }
 
+mode_t FAST_FUNC xfstat_mode(int fd, const char *file_name)
+{
+	struct stat st;
+	xfstat(fd, &st, file_name);
+	return st.st_mode;
+}
+off_t FAST_FUNC xfstat_size(int fd, const char *file_name)
+{
+	struct stat st;
+	xfstat(fd, &st, file_name);
+	return st.st_size;
+}
+
+int FAST_FUNC lstat_mode(const char *file_name)
+{
+	struct stat stat_buf;
+	int rc = lstat(file_name, &stat_buf);
+	if (rc != 0)
+		return rc; // -1
+	return stat_buf.st_mode;
+}
+
+// Too few users yet for size win (grep fn names to find)
+//int FAST_FUNC is_stat_REG(const char *file_name)
+//{
+//	struct stat stat_buf;
+//	return stat(file_name, &stat_buf) == 0 && S_ISREG(stat_buf.st_mode);
+//}
+//int FAST_FUNC is_fstat_REG(int fd)
+//{
+//	struct stat stat_buf;
+//	return fstat(fd, &stat_buf) == 0 && S_ISREG(stat_buf.st_mode);
+//}
+
 #if ENABLE_SELINUX
 // selinux_or_die() - die if SELinux is disabled.
 void FAST_FUNC selinux_or_die(void)
@@ -642,14 +704,14 @@ void FAST_FUNC generate_uuid(uint8_t *buf)
 	 * uint32_t time_low (big endian)
 	 * uint16_t time_mid (big endian)
 	 * uint16_t time_hi_and_version (big endian)
-	 *  version is a 4-bit field:
+	 *  version is a 4-bit field (most significant 4 bits):
 	 *   1 Time-based
 	 *   2 DCE Security, with embedded POSIX UIDs
 	 *   3 Name-based (MD5)
 	 *   4 Randomly generated
 	 *   5 Name-based (SHA-1)
 	 * uint16_t clk_seq_and_variant (big endian)
-	 *  variant is a 3-bit field:
+	 *  variant is a 3-bit field (most significant 3 bits):
 	 *   0xx Reserved, NCS backward compatibility
 	 *   10x The variant specified in rfc4122
 	 *   110 Reserved, Microsoft backward compatibility
@@ -681,8 +743,21 @@ void FAST_FUNC generate_uuid(uint8_t *buf)
 
 	/* version = 4 */
 	buf[4 + 2    ] = (buf[4 + 2    ] & 0x0f) | 0x40;
-	/* variant = 10x */
+	/* variant = 10x binary (uppermost 3 bits) */
 	buf[4 + 2 + 2] = (buf[4 + 2 + 2] & 0x3f) | 0x80;
+}
+
+void FAST_FUNC format_uuid_DCE_37_chars(char *dst37, const uint8_t *buf)
+{
+	/* 37 = 16*2 hexdigits + 4 dashes + 1 NUL */
+	sprintf(dst37,
+		"%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
+		buf[0], buf[1], buf[2], buf[3],
+		buf[4], buf[5],
+		buf[6], buf[7],
+		buf[8], buf[9],
+		buf[10], buf[11], buf[12], buf[13], buf[14], buf[15]
+	);
 }
 
 #if BB_MMU
@@ -696,6 +771,14 @@ pid_t FAST_FUNC xfork(void)
 }
 #endif
 
+#if 0
+/* DO NOT DO THIS. This can't be a function.
+ * It works on some arches (x86) but fails on others (ppc64le: SEGV).
+ * The reason is: the child returns from this function
+ * and likely pops up the stack in an arch-dependent way.
+ * When child eventually exits or execs, parent "reappear"
+ * in the now-unwound stack (!) and the behavior is undefined.
+ */
 void FAST_FUNC xvfork_parent_waits_and_exits(void)
 {
 	pid_t pid;
@@ -711,6 +794,7 @@ void FAST_FUNC xvfork_parent_waits_and_exits(void)
 	}
 	/* Child continues */
 }
+#endif
 
 // Useful when we do know that pid is valid, and we just want to wait
 // for it to exit. Not existing pid is fatal. waitpid() status is not returned.

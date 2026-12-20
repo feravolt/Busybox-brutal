@@ -42,21 +42,21 @@
 #if ENABLE_SELINUX
 static void mkswap_selinux_setcontext(int fd, const char *path)
 {
-	struct stat stbuf;
+	mode_t st_mode;
 
 	if (!is_selinux_enabled())
 		return;
 
-	xfstat(fd, &stbuf, path);
-	if (S_ISREG(stbuf.st_mode)) {
-		security_context_t newcon;
-		security_context_t oldcon = NULL;
+	st_mode = xfstat_mode(fd, path);
+	if (S_ISREG(st_mode)) {
+		const char *newcon;
+		char *oldcon = NULL;
 		context_t context;
 
 		if (fgetfilecon(fd, &oldcon) < 0) {
 			if (errno != ENODATA)
 				goto error;
-			if (matchpathcon(path, stbuf.st_mode, &oldcon) < 0)
+			if (matchpathcon(path, st_mode, &oldcon) < 0)
 				goto error;
 		}
 		context = context_new(oldcon);
@@ -91,7 +91,7 @@ struct swap_header_v1 {
 	uint32_t version;        /* second kbyte, word 0 */
 	uint32_t last_page;      /* 1 */
 	uint32_t nr_badpages;    /* 2 */
-	char     sws_uuid[16];   /* 3,4,5,6 */
+	uint8_t  sws_uuid[16];   /* 3,4,5,6 */
 	char     sws_volume[16]; /* 7,8,9,10 */
 	uint32_t padding[117];   /* 11..127 */
 	uint32_t badpages[1];    /* 128 */
@@ -107,9 +107,6 @@ struct BUG_sizes {
 	char bufsiz1_is_too_small[COMMON_BUFSIZE < (NWORDS * 4) ? -1 : 1];
 };
 
-/* Stored without terminating NUL */
-static const char SWAPSPACE2[sizeof("SWAPSPACE2")-1] ALIGN1 = "SWAPSPACE2";
-
 int mkswap_main(int argc, char **argv) MAIN_EXTERNALLY_VISIBLE;
 int mkswap_main(int argc UNUSED_PARAM, char **argv)
 {
@@ -124,11 +121,12 @@ int mkswap_main(int argc UNUSED_PARAM, char **argv)
 	getopt32(argv, "^" "L:" "\0" "-1"/*at least one arg*/, &label);
 	argv += optind;
 
-	fd = xopen(argv[0], O_WRONLY);
+	fd = xopen(argv[0], O_RDWR);
 
 	/* Figure out how big the device is */
-	len = get_volume_size_in_bytes(fd, argv[1], 1024, /*extend:*/ 1);
 	pagesize = bb_getpagesize();
+	len = get_volume_size_in_bytes(fd, argv[1], 1024,
+			/*minsize:*/ 2*pagesize | /*extend:*/ 1);
 	len -= pagesize;
 
 	/* Announce our intentions */
@@ -148,17 +146,11 @@ int mkswap_main(int argc UNUSED_PARAM, char **argv)
 	hdr->last_page = (uoff_t)len / pagesize;
 
 	if (ENABLE_FEATURE_MKSWAP_UUID) {
-		char uuid_string[32];
-		generate_uuid((void*)hdr->sws_uuid);
-		bin2hex(uuid_string, hdr->sws_uuid, 16);
+		char uuid_string37[37];
 		/* f.e. UUID=dfd9c173-be52-4d27-99a5-c34c6c2ff55f */
-		printf("UUID=%.8s"  "-%.4s-%.4s-%.4s-%.12s\n",
-			uuid_string,
-			uuid_string+8,
-			uuid_string+8+4,
-			uuid_string+8+4+4,
-			uuid_string+8+4+4+4
-		);
+		generate_uuid(hdr->sws_uuid);
+		format_uuid_DCE_37_chars(uuid_string37, hdr->sws_uuid);
+		printf("UUID=%s\n", uuid_string37);
 	}
 	safe_strncpy(hdr->sws_volume, label, 16);
 
@@ -166,7 +158,7 @@ int mkswap_main(int argc UNUSED_PARAM, char **argv)
 	 * signature on disk (not in cache) during swapon. */
 	xwrite(fd, hdr, NWORDS * 4);
 	xlseek(fd, pagesize - 10, SEEK_SET);
-	xwrite(fd, SWAPSPACE2, 10);
+	xwrite(fd, bb_SWAPSPACE2, 10);
 	fsync(fd);
 
 	if (ENABLE_FEATURE_CLEAN_UP)

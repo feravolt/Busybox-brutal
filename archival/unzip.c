@@ -299,6 +299,7 @@ static uint32_t find_cdf_offset(void)
 
 static uint32_t read_next_cdf(uint32_t cdf_offset, cdf_header_t *cdf)
 {
+	uint32_t next_offset, inc;
 	uint32_t magic;
 
 	if (cdf_offset == BAD_CDF_OFFSET)
@@ -329,20 +330,23 @@ static uint32_t read_next_cdf(uint32_t cdf_offset, cdf_header_t *cdf)
 	);
 //TODO: require that magic == ZIP_CDF_MAGIC?
 
-	cdf_offset += 4 + CDF_HEADER_LEN
+	inc = (4 + CDF_HEADER_LEN)
 		+ cdf->fmt.filename_len
 		+ cdf->fmt.extra_len
-		+ cdf->fmt.file_comment_length;
+		+ cdf->fmt.file_comment_length; // can't overflow: 16-bit fields
+	next_offset = cdf_offset + inc;
+	if (next_offset < cdf_offset) // overflow?
+		bb_die_corrupted_data();
 
-	dbg("Next cdf_offset 0x%x", cdf_offset);
-	return cdf_offset;
+	dbg("Next cdf_offset 0x%x", next_offset);
+	return next_offset;
 };
 #endif
 
 static void die_if_bad_fnamesize(unsigned sz)
 {
 	if (sz > 0xfff) /* more than 4k?! no funny business please */
-		bb_simple_error_msg_and_die("bad archive");
+		bb_die_corrupted_data();
 }
 
 static void unzip_skip(off_t skip)
@@ -475,17 +479,16 @@ static void my_fgets80(char *buf80)
 
 static int get_lstat_mode(const char *dst_fn)
 {
-	struct stat stat_buf;
-	if (lstat(dst_fn, &stat_buf) == -1) {
+	int mode = lstat_mode(dst_fn);
+	if (mode == -1) {
 		if (errno != ENOENT) {
 			bb_perror_msg_and_die("can't stat '%s'",
 				dst_fn
 			);
 		}
 		/* File does not exist */
-		return -1;
 	}
-	return stat_buf.st_mode;
+	return mode;
 }
 
 int unzip_main(int argc, char **argv) MAIN_EXTERNALLY_VISIBLE;
@@ -860,7 +863,7 @@ int unzip_main(int argc, char **argv)
 
 		/* Guard against "/abspath", "/../" and similar attacks */
 // NB: UnZip 6.00 has option -: to disable this
-		overlapping_strcpy(dst_fn, strip_unsafe_prefix(dst_fn));
+		strip_unsafe_prefix(dst_fn);
 
 		/* Filter zip entries */
 		if (find_list_entry(zreject, dst_fn)

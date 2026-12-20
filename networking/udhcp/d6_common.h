@@ -34,8 +34,7 @@ struct d6_packet {
 		uint8_t d6_msg_type;
 		uint32_t d6_xid32;
 	} d6_u;
-	uint8_t d6_options[576 - sizeof(struct ip6_hdr) - sizeof(struct udphdr) - 4
-			+ CONFIG_UDHCPC_SLACK_FOR_BUGGY_SERVERS];
+	uint8_t d6_options[/*IPv6 minimum MTU*/1280 - sizeof(struct ip6_hdr) - sizeof(struct udphdr) - 4];
 } PACKED;
 #define d6_msg_type d6_u.d6_msg_type
 #define d6_xid32    d6_u.d6_xid32
@@ -61,6 +60,7 @@ struct d6_option {
 	uint8_t data[1];
 } PACKED;
 
+/* Defined in RFC 3315 "DHCP for IPv6": 1-9,11-20 */
 #define D6_OPT_CLIENTID       1
 #define D6_OPT_SERVERID       2
 /* "Identity Association for Non-temporary Addresses",
@@ -95,6 +95,7 @@ struct d6_option {
 //#define D6_OPT_RECONF_MSG    19
 //#define D6_OPT_RECONF_ACCEPT 20
 
+/* RFC 3646 "DNS Configuration options for DHCPv6": */
 #define D6_OPT_DNS_SERVERS   23
 #define D6_OPT_DOMAIN_LIST   24
 
@@ -172,7 +173,7 @@ int FAST_FUNC d6_read_interface(
 int FAST_FUNC d6_listen_socket(int port, const char *inf);
 
 int FAST_FUNC d6_recv_kernel_packet(
-		struct in6_addr *peer_ipv6,
+		/*struct in6_addr *peer_ipv6,*/
 		struct d6_packet *packet, int fd
 );
 

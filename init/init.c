@@ -27,14 +27,14 @@
 //config:	requires no special support.
 //config:
 //config:config FEATURE_USE_INITTAB
-//config:	bool "Support reading an inittab file"
+//config:	bool "Read /etc/inittab file"
 //config:	default y
 //config:	depends on INIT || LINUXRC
 //config:	help
-//config:	Allow init to read an inittab file when the system boot.
+//config:	init will read /etc/inittab.
 //config:
 //config:config FEATURE_KILL_REMOVED
-//config:	bool "Support killing processes that have been removed from inittab"
+//config:	bool "Kill processes that have been removed from inittab"
 //config:	default n
 //config:	depends on FEATURE_USE_INITTAB
 //config:	help
@@ -113,10 +113,10 @@
 //config:	wipes all the arguments but argv[0] and rewrites argv[0] to
 //config:	contain only "init", so that its command line appears solely as
 //config:	"init" in tools such as ps.
-//config:	If this option is set to Y, init will keep its original behavior,
-//config:	otherwise, all the arguments including argv[0] will be preserved,
+//config:	If this option is set to Y, init clears its command line.
+//config:	Otherwise, all arguments including argv[0] will be preserved,
 //config:	be they parsed or ignored by init.
-//config:	The original command-line used to launch init can then be
+//config:	The original command line used to launch init can then be
 //config:	retrieved in /proc/1/cmdline on Linux, for example.
 
 //applet:IF_INIT(APPLET(init, BB_DIR_SBIN, BB_SUID_DROP))
@@ -209,6 +209,7 @@ struct globals {
 	struct init_action *init_action_list;
 #if !ENABLE_FEATURE_INIT_SYSLOG
 	const char *log_console;
+	int log_fd;
 #endif
 	sigset_t delayed_sigset;
 	struct timespec zero_ts;
@@ -217,6 +218,7 @@ struct globals {
 #define INIT_G() do { \
 	setup_common_bufsiz(); \
 	IF_NOT_FEATURE_INIT_SYSLOG(G.log_console = VC_5;) \
+	IF_NOT_FEATURE_INIT_SYSLOG(G.log_fd = -1;) \
 } while (0)
 
 enum {
@@ -235,7 +237,7 @@ static void message(int where, const char *fmt, ...)
 {
 	va_list arguments;
 	unsigned l;
-	char msg[128];
+	char msg[256];
 
 	msg[0] = '\r';
 	va_start(arguments, fmt);
@@ -261,22 +263,20 @@ static void message(int where, const char *fmt, ...)
 	if (where & L_LOG) {
 		/* Take full control of the log tty, and never close it.
 		 * It's mine, all mine!  Muhahahaha! */
-		static int log_fd = -1;
-
-		if (log_fd < 0) {
-			log_fd = STDERR_FILENO;
+		if (G.log_fd < 0) {
+			G.log_fd = STDERR_FILENO;
 			if (G.log_console) {
-				log_fd = device_open(G.log_console, O_WRONLY | O_NONBLOCK | O_NOCTTY);
-				if (log_fd < 0) {
+				G.log_fd = device_open(G.log_console, O_WRONLY | O_NONBLOCK | O_NOCTTY);
+				if (G.log_fd < 0) {
 					bb_error_msg("can't log to %s", G.log_console);
 					where = L_CONSOLE;
 				} else {
-					close_on_exec_on(log_fd);
+					close_on_exec_on(G.log_fd);
 				}
 			}
 		}
-		full_write(log_fd, msg, l);
-		if (log_fd == STDERR_FILENO)
+		full_write(G.log_fd, msg, l);
+		if (G.log_fd == STDERR_FILENO)
 			return; /* don't print dup messages */
 	}
 #endif
@@ -766,6 +766,7 @@ static void run_shutdown_and_kill_processes(void)
 
 	/* Send signals to every process _except_ pid 1 */
 	kill(-1, SIGTERM);
+//TODO: also send SIGCONT?
 	message(L_CONSOLE, "Sent SIG%s to all processes", "TERM");
 	sync();
 	sleep1();
@@ -821,17 +822,23 @@ static void halt_reboot_pwoff(int sig)
 	 */
 	reset_sighandlers_and_unblock_sigs();
 
-	run_shutdown_and_kill_processes();
-
-	m = "halt";
+	m = "halt";	// SIGPWR/SIGUSR1 case
 	rb = RB_HALT_SYSTEM;
 	if (sig == SIGTERM) {
 		m = "reboot";
 		rb = RB_AUTOBOOT;
+		// Some users want to be able to know whether they reboot or shut down the machine: e.g.
+		// "I want to be notified on unattended shutdowns signaled by UPS discharge,
+		// but I don't want to get 42 'SHUTDOWN!' text messages while I debug my server."
+		// Setting RC_REBOOT=YES only on reboot mimics openrc's behavior:
+		putenv((char*)"RC_REBOOT=YES");
 	} else if (sig == SIGUSR2) {
 		m = "poweroff";
 		rb = RB_POWER_OFF;
 	}
+
+	run_shutdown_and_kill_processes();
+
 	message(L_CONSOLE, "Requesting system %s", m);
 	pause_and_low_level_reboot(rb);
 	/* not reached */
@@ -1198,17 +1205,29 @@ int init_main(int argc UNUSED_PARAM, char **argv)
 		/* Wait for any child process(es) to exit */
 		while (1) {
 			pid_t wpid;
+			int status;
 			struct init_action *a;
 
-			wpid = waitpid(-1, NULL, WNOHANG);
+			wpid = wait_any_nohang(&status);
 			if (wpid <= 0)
 				break;
 
 			a = mark_terminated(wpid);
 			if (a) {
-				message(L_LOG, "process '%s' (pid %u) exited. "
+				const char *s = "killed, signal";
+				int ex = WTERMSIG(status);
+				/* "if (!WIFSIGNALED(status))" generates more code:
+				 * on linux, WIFEXITED(status) is "WTERMSIG(status) == 0"
+				 * and WTERMSIG(status) is known, so compiler optimizes.
+				 */
+				if (WIFEXITED(status)) {
+					s = "exited, exitcode";
+					ex = WEXITSTATUS(status);
+				}
+				message(L_LOG, "process '%s' (pid %u) %s:%d. "
 						"Scheduling for restart.",
-						a->command, (unsigned)wpid);
+						a->command, (unsigned)wpid,
+						s, ex);
 			}
 		}
 

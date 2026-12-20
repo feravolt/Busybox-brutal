@@ -151,7 +151,8 @@ static int swap_enable_disable(char *device)
 	int err = 0;
 	int quiet = 0;
 
-	resolve_mount_spec(&device);
+	/* int free_the_pointer = */ resolve_mount_spec(&device);
+	/* NB: the possible new pointer is malloced, we leak it */
 
 	if (do_swapoff) {
 		err = swapoff(device);
@@ -232,7 +233,10 @@ static int do_em_all_in_fstab(void)
 {
 	struct mntent *m;
 	int err = 0;
-	FILE *f = xfopen_for_read("/etc/fstab");
+	FILE *f = setmntent("/etc/fstab", "r");
+
+	if (!f)
+		bb_simple_perror_msg_and_die("/etc/fstab");
 
 	while ((m = getmntent(f)) != NULL) {
 		if (strcmp(m->mnt_type, MNTTYPE_SWAP) == 0) {
@@ -327,6 +331,11 @@ int swap_on_off_main(int argc UNUSED_PARAM, char **argv)
 			ret = do_all_in_proc_swaps();
 		ret |= do_em_all_in_fstab();
 	} else if (!*argv) {
+		if (!do_swapoff) {
+			/* bare "swapon" shows current swap usage */
+			*--argv = (char*)"/proc/swaps";
+			return bb_cat(argv);
+		}
 		/* if not -a we need at least one arg */
 		bb_show_usage();
 	}

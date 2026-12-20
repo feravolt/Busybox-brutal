@@ -143,7 +143,7 @@ opt_complementary - option modifiers.
         getopt32's return value will be as if "-a -b -c" were
         found.
 
- "ww"   Adjacent double options have a counter associated which indicates
+ "ww"   Adjacent double options have an associated counter which indicates
         the number of occurrences of the option.
         For example the ps applet needs:
         if w is given once, GNU ps sets the width to 132,
@@ -166,13 +166,14 @@ opt_complementary - option modifiers.
         llist_t *my_b = NULL;
         int verbose_level = 0;
         f = getopt32(argv, "^vb:*c"
-			"\0""vv:b-c:c-b"
-			, &my_b, &verbose_level);
+                        "\0""vv:b-c:c-b"
+                        , &my_b, &verbose_level);
         if (f & 2)       // -c after -b unsets -b flag
-                while (my_b) dosomething_with(llist_pop(&my_b));
+                while (my_b) do_something_with(llist_pop(&my_b));
         if (my_b)        // but llist is stored if -b is specified
                 free_llist(my_b);
-        if (verbose_level) printf("verbose level is %d\n", verbose_level);
+        if (verbose_level)
+                printf("verbose level is %d\n", verbose_level);
 
 Special characters:
 
@@ -530,6 +531,7 @@ vgetopt32(char **argv, const char *applet_opts, const char *applet_long_options,
 	 * "fake" short options, like this one:
 	 * wget $'-\203' "Test: test" http://kernel.org/
 	 * (supposed to act as --header, but doesn't) */
+ next_opt:
 #if ENABLE_LONG_OPTS
 	while ((c = getopt_long(argc, argv, applet_opts,
 			long_options, NULL)) != -1) {
@@ -544,8 +546,16 @@ vgetopt32(char **argv, const char *applet_opts, const char *applet_long_options,
 			 * but we construct long opts so that flag
 			 * is always NULL (see above) */
 			if (on_off->opt_char == '\0' /* && c != '\0' */) {
-				/* c is probably '?' - "bad option" */
-				goto error;
+				/* We reached the end of complementary[] and did not find -c */
+				if (c == '?') /* getopt says: "bad option, or option has no required argument" */
+					goto error;
+				/* if there were options beyond 32 bits (example: ls),
+				 * they got no complementary[] slot, and no result bit.
+				 * IOW: they must be "accept but ignore" options.
+				 * For them, we end up here.
+				 */
+				//bb_error_msg("ignored option '%c', skipping", c);
+				goto next_opt;
 			}
 		}
 		if (flags & on_off->incongruously)

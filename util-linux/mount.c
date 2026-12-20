@@ -229,11 +229,18 @@
 # define MS_LAZYTIME    (1 << 25)
 #endif
 
-/* Any ~MS_FOO value has this bit set: */
+// Any ~MS_FOO value has this bit set:
 #define BB_MS_INVERTED_VALUE (1u << 31)
+// Not real mount() syscall flags, we hijack them for fstab-specific options
+#define MOUNT_USERS     ((1 << 28) * ENABLE_DESKTOP)
+#define MOUNT_NOFAIL    ((1 << 29) * ENABLE_DESKTOP)
+#define MOUNT_NOAUTO    (1 << 30)
+#define MOUNT_FAKEFLAGS (MOUNT_USERS | MOUNT_NOFAIL | MOUNT_NOAUTO)
+// (As of 2026, kernel uses bits 30 and 31 internally -
+// MS_ACTIVE and MS_NOUSER bits, so we are safe to use these.
+// Just do not pass them to kernel).
 
 #include "libbb.h"
-#include "common_bufsiz.h"
 #if ENABLE_FEATURE_MOUNT_LABEL
 # include "volume_id.h"
 #else
@@ -273,30 +280,22 @@ static struct mntent *getmntent_r(FILE* stream, struct mntent* result,
 #endif
 
 
-// Not real flags, but we want to be able to check for this.
-enum {
-	MOUNT_USERS  = (1 << 27) * ENABLE_DESKTOP,
-	MOUNT_NOFAIL = (1 << 28) * ENABLE_DESKTOP,
-	MOUNT_NOAUTO = (1 << 29),
-	MOUNT_SWAP   = (1 << 30),
-	MOUNT_FAKEFLAGS = MOUNT_USERS | MOUNT_NOFAIL | MOUNT_NOAUTO | MOUNT_SWAP
-};
-
-
 #define OPTION_STR "o:*t:rwanfvsiO:" IF_FEATURE_MOUNT_OTHERTAB("T:")
 enum {
-	OPT_o = (1 << 0),
-	OPT_t = (1 << 1),
-	OPT_r = (1 << 2),
-	OPT_w = (1 << 3),
-	OPT_a = (1 << 4),
-	OPT_n = (1 << 5),
-	OPT_f = (1 << 6),
-	OPT_v = (1 << 7),
-	OPT_s = (1 << 8),
-	OPT_i = (1 << 9),
-	OPT_O = (1 << 10),
-	OPT_T = (1 << 11),
+	OPT_o = (1 << 0),	// -o option1[,option2...]
+	OPT_t = (1 << 1),	// limit mounts to set of filesystem types
+	OPT_r = (1 << 2),	// read-only
+	OPT_w = (1 << 3),	// read-write (unlike having neither -r nor -w, this disallows auto-downgrading to RO)
+	OPT_a = (1 << 4),	// mount all in /etc/fstab
+	OPT_n = (1 << 5),	// don't write to /etc/mtab
+	OPT_f = (1 << 6),	// dry run; skip the mount(2) syscall (but maybe update /etc/mtab)
+	OPT_v = (1 << 7),	// verbose
+	OPT_s = (1 << 8),	// sloppy mount options: ignore mount options not supported by filesystem type. NOP in busybox
+	OPT_i = (1 << 9),	// don't call the mount.<type> helpers
+	OPT_O = (1 << 10),	// -O [no]option1[,[no]option2...]: limit mounts to set of options (use with -a)
+	OPT_T = (1 << 11),	// alternative file to /etc/fstab
+	OPTs_for_root_only = OPT_o | OPT_r | OPT_w | OPT_a | OPT_n | OPT_f | OPT_i | OPT_T
+	// non-root is allowed to use: -t FSTYPES -v -s -O OPTS
 };
 
 #if ENABLE_FEATURE_MTAB_SUPPORT
@@ -321,8 +320,8 @@ enum {
 // TODO: more "user" flag compatibility.
 // "user" option (from mount manpage):
 // Only the user that mounted a filesystem can unmount it again.
-// If any user should be able to unmount, then use users instead of user
-// in the fstab line.  The owner option is similar to the user option,
+// If any user should be able to unmount, then use "users" instead of "user"
+// in the fstab line.  The "owner" option is similar to the "user" option,
 // with the restriction that the user must be the owner of the special file.
 // This may be useful e.g. for /dev/fd if a login script makes
 // the console user owner of this device.
@@ -339,9 +338,8 @@ static const int32_t mount_options[] ALIGN4 = {
 	IF_FEATURE_MOUNT_FSTAB(
 		/* "defaults" */ 0,
 		/* "quiet" 0 - do not filter out, vfat wants to see it */
+		/* "auto" */   ~MOUNT_NOAUTO,
 		/* "noauto" */ MOUNT_NOAUTO,
-		/* "sw"     */ MOUNT_SWAP,
-		/* "swap"   */ MOUNT_SWAP,
 		IF_DESKTOP(/* "user"  */ MOUNT_USERS,)
 		IF_DESKTOP(/* "users" */ MOUNT_USERS,)
 		IF_DESKTOP(/* "nofail" */ MOUNT_NOFAIL,)
@@ -402,9 +400,9 @@ static const char mount_option_str[] ALIGN1 =
 	IF_FEATURE_MOUNT_FSTAB(
 		"defaults\0"
 		// "quiet\0" - do not filter out, vfat wants to see it
+		// "swap\0" - WRONG, fstab uses "swap" _fstype_, not _option_, to indicate a swap partition
+		"auto\0"
 		"noauto\0"
-		"sw\0"
-		"swap\0"
 		IF_DESKTOP("user\0")
 		IF_DESKTOP("users\0")
 		IF_DESKTOP("nofail\0")
@@ -457,7 +455,8 @@ static const char mount_option_str[] ALIGN1 =
 	"remount\0"   // action flag
 ;
 
-
+// On Fedora 43, there was a reported case when 512-byte buffers are insufficient
+enum { GETMNTENT_BUFSIZE = 2 * 1024 };
 struct globals {
 #if ENABLE_FEATURE_MOUNT_NFS
 	smalluint nfs_mount_version;
@@ -466,10 +465,14 @@ struct globals {
 	unsigned verbose;
 #endif
 	llist_t *fslist;
-	char getmntent_buf[1];
-} FIX_ALIASING;
-enum { GETMNTENT_BUFSIZE = COMMON_BUFSIZE - offsetof(struct globals, getmntent_buf) };
-#define G (*(struct globals*)bb_common_bufsiz1)
+	char getmntent_buf[GETMNTENT_BUFSIZE];
+};
+
+#define G (*ptr_to_globals)
+#define INIT_G() do { \
+	SET_PTR_TO_GLOBALS(xzalloc(sizeof(G))); \
+} while (0)
+
 #define nfs_mount_version (G.nfs_mount_version)
 #if ENABLE_FEATURE_MOUNT_VERBOSE
 #define verbose           (G.verbose          )
@@ -478,7 +481,6 @@ enum { GETMNTENT_BUFSIZE = COMMON_BUFSIZE - offsetof(struct globals, getmntent_b
 #endif
 #define fslist            (G.fslist           )
 #define getmntent_buf     (G.getmntent_buf    )
-#define INIT_G() do { setup_common_bufsiz(); } while (0)
 
 #if ENABLE_FEATURE_MTAB_SUPPORT
 /*
@@ -556,27 +558,33 @@ static int verbose_mount(const char *source, const char *target,
 #endif
 
 // Append mount options to string
+// ("merge two comma-separated lists" is a good candidate for libbb!)
 static void append_mount_options(char **oldopts, const char *newopts)
 {
 	if (*oldopts && **oldopts) {
+//TODO: do this unconditionally?
+//this way, newopts of "opt1,opt2,opt1"
+//will be de-duped into "opt1,opt2" in _both_ cases
+//(whether or not old opts are empty)
+//the only modification needed is to not prepend extra comma
+//when old opts is "".
 		// Do not insert options which are already there
-		while (newopts[0]) {
+		while (*newopts) {
 			char *p;
 			int len;
 
+			//if (*newopts == ',') { newopts++; continue; }
 			len = strchrnul(newopts, ',') - newopts;
 			p = *oldopts;
 			while (1) {
-				if (!strncmp(p, newopts, len)
+				if (strncmp(p, newopts, len) == 0
 				 && (p[len] == ',' || p[len] == '\0'))
 					goto skip;
-				p = strchr(p,',');
+				p = strchr(p, ',');
 				if (!p) break;
 				p++;
 			}
-			p = xasprintf("%s,%.*s", *oldopts, len, newopts);
-			free(*oldopts);
-			*oldopts = p;
+			xasprintf_inplace(*oldopts, "%s,%.*s", *oldopts, len, newopts);
  skip:
 			newopts += len;
 			while (*newopts == ',') newopts++;
@@ -589,7 +597,7 @@ static void append_mount_options(char **oldopts, const char *newopts)
 
 // Use the mount_options list to parse options into flags.
 // Also update list of unrecognized options if unrecognized != NULL
-static unsigned long parse_mount_options(char *options, char **unrecognized, uint32_t *opt)
+static unsigned long parse_mount_options(char *options, char **unrecognized, uint32_t *optmask32)
 {
 	unsigned long flags = MS_SILENT;
 
@@ -608,7 +616,7 @@ static unsigned long parse_mount_options(char *options, char **unrecognized, uin
 
 			if (strncasecmp(option_str, options, opt_len) == 0
 			 && (options[opt_len] == '\0'
-			    /* or is it "comment=" thingy in fstab? */
+			    // or is it "comment=" thingy in fstab?
 			    IF_FEATURE_MOUNT_FSTAB(IF_DESKTOP( || option_str[opt_len-1] == '=' ))
 			    )
 			) {
@@ -617,11 +625,10 @@ static unsigned long parse_mount_options(char *options, char **unrecognized, uin
 					flags &= fl;
 				else
 					flags |= fl;
-				/* If we see "-o rw" on command line, it's the same as -w:
-				 * "do not try to fall back to RO mounts"
-				 */
-				if (fl == ~MS_RDONLY && opt)
-					(*opt) |= OPT_w;
+				// If we see "-o rw" on command line, it's the same as -w:
+				// "do not try to fall back to RO mounts"
+				if (fl == ~MS_RDONLY && optmask32)
+					(*optmask32) |= OPT_w;
 				goto found;
 			}
 			option_str += opt_len + 1;
@@ -2065,12 +2072,11 @@ static int singlemount(struct mntent *mp, int ignore_busy)
 		if (!is_prefixed_with(filteropts, ",ip="+1)
 		 && !strstr(filteropts, ",ip=")
 		) {
-			char *dotted, *ip;
+			char *ip;
 			// Insert "ip=..." option into options
-			dotted = xmalloc_sockaddr2dotted_noport(&lsa->u.sa);
+			ip = xmalloc_sockaddr2dotted_noport(&lsa->u.sa);
 			if (ENABLE_FEATURE_CLEAN_UP) free(lsa);
-			ip = xasprintf("ip=%s", dotted);
-			if (ENABLE_FEATURE_CLEAN_UP) free(dotted);
+			xasprintf_inplace(ip, "ip=%s", ip);
 // Note: IPv6 scoped addresses ("host%iface", see RFC 4007) should be
 // handled by libc in getnameinfo() (inside xmalloc_sockaddr2dotted_noport()).
 // Currently, glibc does not support that (has no NI_NUMERICSCOPE),
@@ -2107,10 +2113,11 @@ static int singlemount(struct mntent *mp, int ignore_busy)
 	// a synthetic filesystem like proc or sysfs.)
 	// (We use stat, not lstat, in order to allow
 	// mount symlink_to_file_or_blkdev dir)
-	if (!stat(mp->mnt_fsname, &st)
+	if (stat(mp->mnt_fsname, &st) == 0
 	 && !(vfsflags & (MS_REMOUNT | MS_BIND | MS_MOVE))
 	) {
 		// Do we need to allocate a loopback device for it?
+//FIXME: "automatic -o loop mount" behavior is not compatible with util-linux?
 		if (ENABLE_FEATURE_MOUNT_LOOP && S_ISREG(st.st_mode)) {
 			unsigned long long offset;
 			unsigned long long sizelimit;
@@ -2138,14 +2145,13 @@ static int singlemount(struct mntent *mp, int ignore_busy)
 			if (loopfd < 0) {
 				if (errno == EPERM || errno == EACCES)
 					bb_simple_error_msg(bb_msg_perm_denied_are_you_root);
-				else
+				else if (loopfd == -1)
 					bb_simple_perror_msg("can't setup loop device");
+				else
+					bb_simple_perror_msg(loopFile);
 				return loopfd; // was "return errno", but it can be 0 here
 			}
-
-		// Autodetect bind mounts
-		} else if (S_ISDIR(st.st_mode) && !mp->mnt_type)
-			vfsflags |= MS_BIND;
+		}
 	}
 
 	// If we know the fstype (or don't need to), jump straight
@@ -2209,63 +2215,6 @@ static int singlemount(struct mntent *mp, int ignore_busy)
 	return rc;
 }
 
-// -O support
-//    -O interprets a list of filter options which select whether a mount
-// point will be mounted: only mounts with options matching *all* filtering
-// options will be selected.
-//    By default each -O filter option must be present in the list of mount
-// options, but if it is prefixed by "no" then it must be absent.
-// For example,
-//  -O a,nob,c  matches  -o a,c  but fails to match  -o a,b,c
-//              (and also fails to match  -o a  because  -o c  is absent).
-//
-// It is different from -t in that each option is matched exactly; a leading
-// "no" at the beginning of one option does not negate the rest.
-static int match_opt(const char *fs_opt_in, const char *O_opt)
-{
-	if (!O_opt)
-		return 1;
-
-	while (*O_opt) {
-		const char *fs_opt = fs_opt_in;
-		int O_len;
-		int match;
-
-		// If option begins with "no" then treat as an inverted match:
-		// matching is a failure
-		match = 0;
-		if (O_opt[0] == 'n' && O_opt[1] == 'o') {
-			match = 1;
-			O_opt += 2;
-		}
-		// Isolate the current O option
-		O_len = strchrnul(O_opt, ',') - O_opt;
-		// Check for a match against existing options
-		while (1) {
-			if (strncmp(fs_opt, O_opt, O_len) == 0
-			 && (fs_opt[O_len] == '\0' || fs_opt[O_len] == ',')
-			) {
-				if (match)
-					return 0;  // "no" prefix, but option found
-				match = 1;  // current O option found, go check next one
-				break;
-			}
-			fs_opt = strchr(fs_opt, ',');
-			if (!fs_opt)
-				break;
-			fs_opt++;
-		}
-		if (match == 0)
-			return 0;     // match wanted but not found
-		if (O_opt[O_len] == '\0') // end?
-			break;
-		// Step to the next O option
-		O_opt += O_len + 1;
-	}
-	// If we get here then everything matched
-	return 1;
-}
-
 // Parse options, if necessary parse fstab/mtab, and call singlemount for
 // each directory to be mounted.
 int mount_main(int argc, char **argv) MAIN_EXTERNALLY_VISIBLE;
@@ -2289,8 +2238,65 @@ int mount_main(int argc UNUSED_PARAM, char **argv)
 
 	INIT_G();
 
+// util-linux 2.41.1 --help:
+// mount [-l]
+// mount -a [options]
+// mount [options] [--source] <source> | [--target] <directory>
+// mount [options] <source> <directory>
+// mount <operation> <mountpoint> [<target>]
+// -a, --all				mount all filesystems mentioned in fstab
+// -c, --no-canonicalize		don't canonicalize paths
+// -f, --fake				dry run; skip the mount(2) syscall
+// -F, --fork				fork off for each device (use with -a)
+// -T, --fstab <path>			alternative file to /etc/fstab
+// -i, --internal-only			don't call the mount.<type> helpers
+// -l, --show-labels			show also filesystem labels
+//     --map-groups <inner>:<outer>:<count>	add the specified GID map to an ID-mapped mount
+//     --map-users <inner>:<outer>:<count>	add the specified UID map to an ID-mapped mount
+//     --map-users /proc/<pid>/ns/user		specify the user namespace for an ID-mapped mount
+// -m, --mkdir[=<mode>]			alias to '-o X-mount.mkdir[=<mode>]'
+// -n, --no-mtab			don't write to /etc/mtab
+//     --options-mode <mode>		what to do with options loaded from fstab
+//     --options-source <source>	mount options source
+//     --options-source-force		force use of options from fstab/mtab
+//     --onlyonce			check if filesystem is already mounted
+// -o, --options <list>			comma-separated list of mount options
+// -O, --test-opts <list>		limit the set of filesystems (use with -a)
+// -r, --read-only			mount the filesystem read-only (same as -o ro)
+// -t, --types <list>			limit the set of filesystem types
+//     --source <src>			explicitly specifies source (path, label, uuid)
+//     --target <target>		explicitly specifies mountpoint
+//     --target-prefix <path>		specifies path used for all mountpoints
+// -v, --verbose			say what is being done
+// -w, --rw, --read-write		mount the filesystem read-write (default)
+// -N, --namespace <ns>			perform mount in another namespace
+//Source:
+// -L, --label <label>			synonym for LABEL=<label>
+// -U, --uuid <uuid>			synonym for UUID=<uuid>
+// LABEL=<label>			specifies device by filesystem label
+// UUID=<uuid>				specifies device by filesystem UUID
+// PARTLABEL=<label>			specifies device by partition label
+// PARTUUID=<uuid>			specifies device by partition UUID
+// ID=<id>				specifies device by udev hardware ID
+// <device>				specifies device by path
+// <directory>				mountpoint for bind mounts (see --bind/rbind)
+// <file>				regular file for loopdev setup
+//Operations:
+// -B, --bind				mount a subtree somewhere else (same as -o bind)
+// -M, --move				move a subtree to some other place
+// -R, --rbind				mount a subtree and all submounts somewhere else
+// --make-shared			mark a subtree as shared
+// --make-slave				mark a subtree as slave
+// --make-private			mark a subtree as private
+// --make-unbindable			mark a subtree as unbindable
+// --make-rshared			recursively mark a whole subtree as shared
+// --make-rslave			recursively mark a whole subtree as slave
+// --make-rprivate			recursively mark a whole subtree as private
+// --make-runbindable			recursively mark a whole subtree as unbindable
+
 	// Parse long options, like --bind and --move.  Note that -o option
 	// and --option are synonymous.  Yes, this means --remount,rw works.
+//this is not compatible with util-linux (it has no --remount option, for example)!
 	for (i = j = 1; argv[i]; i++) {
 		if (argv[i][0] == '-' && argv[i][1] == '-')
 			append_mount_options(&cmdopts, argv[i] + 2);
@@ -2360,9 +2366,20 @@ int mount_main(int argc UNUSED_PARAM, char **argv)
 	// Past this point, we are handling either "mount -a [opts]"
 	// or "mount [opts] single_param"
 
+	if (nonroot) {
+		if (cmdopts[0]    // Non-root users cannot specify -o OPTS or -r/-w/--bind and such.
+		// "mount -a" won't mount anything, even user mounts, for mere humans. Many other opts are disallowed too:
+		 || (opt & OPTs_for_root_only)
+		) {
+			bb_simple_error_msg_and_die(bb_msg_you_must_be_root);
+//TODO: from "man mount":
+// Since util-linux 2.35, mount does not exit when user permissions are inadequate according to libmount's internal security rules.
+// Instead, it drops suid permissions and continues as regular non-root user. This behavior supports
+// use-cases where root permissions are not necessary (e.g., fuse filesystems, user namespaces, etc).
+		}
+	}
+
 	cmdopt_flags = parse_mount_options(cmdopts, NULL, &option_mask32);
-	if (nonroot && (cmdopt_flags & ~MS_SILENT)) // Non-root users cannot specify flags
-		bb_simple_error_msg_and_die(bb_msg_you_must_be_root);
 
 	// If we have a shared subtree flag, don't worry about fstab or mtab.
 	if (ENABLE_FEATURE_MOUNT_FLAGS
@@ -2375,9 +2392,10 @@ int mount_main(int argc UNUSED_PARAM, char **argv)
 		return rc;
 	}
 
-	// A malicious user could overmount /usr without this.
-	if (ENABLE_FEATURE_MOUNT_OTHERTAB && nonroot)
-		fstabname = "/etc/fstab";
+// Prevented by (opt & OPTs_for_root_only) check above: disallows -T ALT_FSTAB
+//	// A malicious user could overmount /usr without this.
+//	if (ENABLE_FEATURE_MOUNT_OTHERTAB && nonroot)
+//		fstabname = "/etc/fstab";
 	// Open either fstab or mtab
 	if (cmdopt_flags & MS_REMOUNT) {
 		// WARNING. I am not sure this matches util-linux's
@@ -2424,27 +2442,22 @@ int mount_main(int argc UNUSED_PARAM, char **argv)
 		// If we're mounting all
 		} else {
 			struct mntent *mp;
-			// No, mount -a won't mount anything,
-			// even user mounts, for mere humans
-			if (nonroot)
-				bb_simple_error_msg_and_die(bb_msg_you_must_be_root);
 
 			// Does type match? (NULL matches always)
 			if (!fstype_matches(mtcur->mnt_type, fstype))
-				continue;
+				continue; // no
 
 			// Skip noauto and swap anyway
-			if ((parse_mount_options(mtcur->mnt_opts, NULL, NULL) & (MOUNT_NOAUTO | MOUNT_SWAP))
+			if ((parse_mount_options(mtcur->mnt_opts, NULL, NULL) & MOUNT_NOAUTO)
 			// swap is bogus "fstype", parse_mount_options can't check fstypes
-			 || strcasecmp(mtcur->mnt_type, "swap") == 0
+			 || strcmp(mtcur->mnt_type, "swap") == 0 // case-sensitive compare
 			) {
 				continue;
 			}
 
-			// Does (at least one) option match?
-			// (NULL matches always)
-			if (!match_opt(mtcur->mnt_opts, O_optmatch))
-				continue;
+			// Do -O OPTS match? (NULL matches always)
+			if (!fsopts_matches(mtcur->mnt_opts, O_optmatch))
+				continue; // no
 
 			resolve_mount_spec(&mtcur->mnt_fsname);
 
@@ -2478,8 +2491,6 @@ int mount_main(int argc UNUSED_PARAM, char **argv)
 	// End of fstab/mtab is reached.
 	// Were we looking for something specific?
 	if (argv[0]) { // yes
-		unsigned long l;
-
 		// If we didn't find anything, complain
 		if (!mtcur->mnt_fsname)
 			bb_error_msg_and_die("can't find %s in %s",
@@ -2495,17 +2506,12 @@ int mount_main(int argc UNUSED_PARAM, char **argv)
 		// exit_group(32)                          = ?
 #if 0
 		// In case we want to simply skip swap partitions:
-		l = parse_mount_options(mtcur->mnt_opts, NULL, NULL);
-		if ((l & MOUNT_SWAP)
-		// swap is bogus "fstype", parse_mount_options can't check fstypes
-		 || strcasecmp(mtcur->mnt_type, "swap") == 0
-		) {
+		if (strcmp(mtcur->mnt_type, "swap") == 0) // case-sensitive compare
 			goto ret;
-		}
 #endif
 		if (nonroot) {
 			// fstab must have "users" or "user"
-			l = parse_mount_options(mtcur->mnt_opts, NULL, NULL);
+			unsigned long l = parse_mount_options(mtcur->mnt_opts, NULL, NULL);
 			if (!(l & MOUNT_USERS))
 				bb_simple_error_msg_and_die(bb_msg_you_must_be_root);
 		}

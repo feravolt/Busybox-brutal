@@ -149,10 +149,11 @@ enum {
 	OPT_o = 1 << 12,
 	OPT_x = 1 << 13,
 	OPT_f = 1 << 14,
-	OPT_l = 1 << 15,
-	OPT_d = 1 << 16,
+	OPT_m = 1 << 15,
+	OPT_l = 1 << 16,
+	OPT_d = 1 << 17,
 /* The rest has variable bit positions, need to be clever */
-	OPTBIT_d = 16,
+	OPTBIT_d = 17,
 	USE_FOR_MMU(             OPTBIT_b,)
 	///IF_FEATURE_UDHCPC_ARPING(OPTBIT_a,)
 	IF_FEATURE_UDHCP_PORT(   OPTBIT_P,)
@@ -269,6 +270,23 @@ static void option_to_env(const uint8_t *option, const uint8_t *option_end)
 		//case D6_OPT_SERVERID:
 		case D6_OPT_IA_NA:
 		case D6_OPT_IA_PD:
+/*  0                   1                   2                   3
+ *  0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+ * +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+ * |         OPTION_IA_PD          |         option-length         |
+ * +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+ * |                         IAID (4 octets)                       |
+ * +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+ * |                              T1                               |
+ * +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+ * |                              T2                               |
+ * +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+ * .                                                               .
+ * .                          IA_PD-options                        .
+ * .                                                               .
+ * +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+ */
+			/* recurse to handle "IA_PD-options" field */
 			option_to_env(option + 16, option + 4 + option[3]);
 			break;
 		//case D6_OPT_IA_TA:
@@ -288,12 +306,16 @@ static void option_to_env(const uint8_t *option, const uint8_t *option_end)
  * |                        valid-lifetime                         |
  * +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
  */
-			/* Make sure payload contains an address */
-			if (option[3] < 24)
+			/* Make sure payload exists */
+			if (option[3] < (16 + 4 + 4))
 				break;
 
 			sprint_nip6(ipv6str, option + 4);
 			*new_env() = xasprintf("ipv6=%s", ipv6str);
+
+			move_from_unaligned32(v32, option + 4 + 16);
+			v32 = ntohl(v32);
+			*new_env() = xasprintf("preferred_lifetime=%u", (unsigned)v32);
 
 			move_from_unaligned32(v32, option + 4 + 16 + 4);
 			v32 = ntohl(v32);
@@ -333,6 +355,9 @@ static void option_to_env(const uint8_t *option, const uint8_t *option_end)
  * |               |
  * +-+-+-+-+-+-+-+-+
  */
+			/* Make sure payload exists */
+			if (option[3] < (4 + 4 + 1 + 16))
+				break;
 			move_from_unaligned32(v32, option + 4 + 4);
 			v32 = ntohl(v32);
 			*new_env() = xasprintf("ipv6prefix_lease=%u", (unsigned)v32);
@@ -352,15 +377,15 @@ static void option_to_env(const uint8_t *option, const uint8_t *option_end)
 			addrs = option[3] >> 4;
 
 			/* Setup environment variable */
-			*new_env() = dlist = xmalloc(4 + addrs * 40 - 1);
+			*new_env() = dlist = xmalloc(4 + addrs * 40 + 1);
 			dlist = stpcpy(dlist, "dns=");
 			option_offset = 0;
 
-			while (addrs--) {
+			while (addrs-- != 0) {
 				sprint_nip6(dlist, option + 4 + option_offset);
 				dlist += 39;
 				option_offset += 16;
-				if (addrs)
+				if (addrs != 0)
 					*dlist++ = ' ';
 			}
 
@@ -508,16 +533,22 @@ static uint8_t *init_d6_packet(struct d6_packet *packet, char type)
 	return ptr;
 }
 
-static uint8_t *add_d6_client_options(uint8_t *ptr)
+static uint8_t *add_d6_client_options(uint8_t *ptr, uint8_t *end)
 {
 	struct option_set *curr;
 	uint8_t *start = ptr;
 	unsigned option;
-	uint16_t len;
+	int rem = end - ptr;
 
+	rem -= 4;
+	if (rem < 0)
+		return NULL;
 	ptr += 4;
 	for (option = 1; option < 256; option++) {
 		if (client_data.opt_mask[option >> 3] & (1 << (option & 7))) {
+			rem -= 2;
+			if (rem < 0)
+				return NULL;
 			ptr[0] = (option >> 8);
 			ptr[1] = option;
 			ptr += 2;
@@ -533,13 +564,19 @@ static uint8_t *add_d6_client_options(uint8_t *ptr)
 		ptr = start;
 
 #if ENABLE_FEATURE_UDHCPC6_RFC4704
+	rem -= sizeof(opt_fqdn_req);
+	if (rem < 0)
+		return NULL;
 	ptr = mempcpy(ptr, &opt_fqdn_req, sizeof(opt_fqdn_req));
 #endif
 	/* Add -x options if any */
 	curr = client_data.options;
 	while (curr) {
-		len = (curr->data[D6_OPT_LEN] << 8) | curr->data[D6_OPT_LEN + 1];
-		ptr = mempcpy(ptr, curr->data, D6_OPT_DATA + len);
+		uint16_t len16 = (curr->data[D6_OPT_LEN] << 8) | curr->data[D6_OPT_LEN + 1];
+		rem -= D6_OPT_DATA + len16;
+		if (rem < 0)
+			return NULL;
+		ptr = mempcpy(ptr, curr->data, D6_OPT_DATA + len16);
 		curr = curr->next;
 	}
 
@@ -599,10 +636,37 @@ static NOINLINE int send_d6_info_request(void)
 	/* Add options: client-id,
 	 * "param req" option according to -O, options specified with -x
 	 */
-	opt_ptr = add_d6_client_options(opt_ptr);
+	opt_ptr = add_d6_client_options(opt_ptr, packet.d6_options + sizeof(packet.d6_options));
+	if (!opt_ptr)
+		return -1;
 
 	bb_error_msg("sending %s", "info request");
 	return d6_mcast_from_client_data_ifindex(&packet, opt_ptr);
+}
+
+/*
+ * RFC 3315 10. Identity Association
+ *
+ * An "identity-association" (IA) is a construct through which a server
+ * and a client can identify, group, and manage a set of related IPv6
+ * addresses.  Each IA consists of an IAID and associated configuration
+ * information.
+ *
+ * A client must associate at least one distinct IA with each of its
+ * network interfaces for which it is to request the assignment of IPv6
+ * addresses from a DHCP server.  The client uses the IAs assigned to an
+ * interface to obtain configuration information from a server for that
+ * interface.  Each IA must be associated with exactly one interface.
+ *
+ * The IAID uniquely identifies the IA and must be chosen to be unique
+ * among the IAIDs on the client.  The IAID is chosen by the client.
+ * For any given use of an IA by the client, the IAID for that IA MUST
+ * be consistent across restarts of the DHCP client...
+ */
+/* Generate IAID. We base it on our MAC address' last 4 bytes */
+static void generate_iaid(uint8_t *iaid)
+{
+	memcpy(iaid, &client_data.client_mac[2], 4);
 }
 
 /* Multicast a DHCPv6 Solicit packet to the network, with an optionally requested IP.
@@ -704,7 +768,7 @@ static NOINLINE int send_d6_discover(struct in6_addr *requested_ipv6)
 		client6_data.ia_na = xzalloc(len);
 		client6_data.ia_na->code = D6_OPT_IA_NA;
 		client6_data.ia_na->len = len - 4;
-		*(bb__aliased_uint32_t*)client6_data.ia_na->data = rand(); /* IAID */
+		generate_iaid(client6_data.ia_na->data); /* IAID */
 		if (requested_ipv6) {
 			struct d6_option *iaaddr = (void*)(client6_data.ia_na->data + 4+4+4);
 			iaaddr->code = D6_OPT_IAADDR;
@@ -722,14 +786,16 @@ static NOINLINE int send_d6_discover(struct in6_addr *requested_ipv6)
 		client6_data.ia_pd = xzalloc(len);
 		client6_data.ia_pd->code = D6_OPT_IA_PD;
 		client6_data.ia_pd->len = len - 4;
-		*(bb__aliased_uint32_t*)client6_data.ia_pd->data = rand(); /* IAID */
+		generate_iaid(client6_data.ia_pd->data); /* IAID */
 		opt_ptr = mempcpy(opt_ptr, client6_data.ia_pd, len);
 	}
 
 	/* Add options: client-id,
 	 * "param req" option according to -O, options specified with -x
 	 */
-	opt_ptr = add_d6_client_options(opt_ptr);
+	opt_ptr = add_d6_client_options(opt_ptr, packet.d6_options + sizeof(packet.d6_options));
+	if (!opt_ptr)
+		return -1;
 
 	bb_info_msg("sending %s", "discover");
 	return d6_mcast_from_client_data_ifindex(&packet, opt_ptr);
@@ -769,10 +835,21 @@ static NOINLINE int send_d6_discover(struct in6_addr *requested_ipv6)
 static NOINLINE int send_d6_select(void)
 {
 	struct d6_packet packet;
+	uint8_t *end = packet.d6_options + sizeof(packet.d6_options);
 	uint8_t *opt_ptr;
+	int rem;
 
 	/* Fill in: msg type, xid, ELAPSED_TIME */
 	opt_ptr = init_d6_packet(&packet, D6_MSG_REQUEST);
+
+	rem = end - opt_ptr;
+	rem -= client6_data.server_id->len + 2+2;
+	if (client6_data.ia_na)
+		rem -= client6_data.ia_na->len + 2+2;
+	if (client6_data.ia_pd)
+		rem -= client6_data.ia_pd->len + 2+2;
+	if (rem < 0)
+		return -1;
 
 	/* server id */
 	opt_ptr = mempcpy(opt_ptr, client6_data.server_id, client6_data.server_id->len + 2+2);
@@ -786,13 +863,15 @@ static NOINLINE int send_d6_select(void)
 	/* Add options: client-id,
 	 * "param req" option according to -O, options specified with -x
 	 */
-	opt_ptr = add_d6_client_options(opt_ptr);
+	opt_ptr = add_d6_client_options(opt_ptr, end);
+	if (!opt_ptr)
+		return -1;
 
 	bb_info_msg("sending %s", "select");
 	return d6_mcast_from_client_data_ifindex(&packet, opt_ptr);
 }
 
-/* Unicast or broadcast a DHCP renew message
+/* Send a DHCPv6 Renew or Rebind message
  *
  * RFC 3315 18.1.3. Creation and Transmission of Renew Messages
  *
@@ -839,16 +918,30 @@ static NOINLINE int send_d6_select(void)
  * about parameter values the client would like to have returned.
  */
 /* NOINLINE: limit stack usage in caller */
-static NOINLINE int send_d6_renew(struct in6_addr *server_ipv6, struct in6_addr *our_cur_ipv6)
+static NOINLINE int send_d6_renew(int msg_type,
+		struct in6_addr *server_ipv6, struct in6_addr *our_cur_ipv6)
 {
 	struct d6_packet packet;
+	uint8_t *end = packet.d6_options + sizeof(packet.d6_options);
 	uint8_t *opt_ptr;
+	int rem;
 
 	/* Fill in: msg type, xid, ELAPSED_TIME */
-	opt_ptr = init_d6_packet(&packet, D6_MSG_RENEW);
+	opt_ptr = init_d6_packet(&packet, msg_type);
 
-	/* server id */
-	opt_ptr = mempcpy(opt_ptr, client6_data.server_id, client6_data.server_id->len + 2+2);
+	rem = end - opt_ptr;
+	if (msg_type == D6_MSG_RENEW)
+		rem -= client6_data.server_id->len + 2+2;
+	if (client6_data.ia_na)
+		rem -= client6_data.ia_na->len + 2+2;
+	if (client6_data.ia_pd)
+		rem -= client6_data.ia_pd->len + 2+2;
+	if (rem < 0)
+		return -1;
+
+	/* Rebind must not contain a server ID */
+	if (msg_type == D6_MSG_RENEW)
+		opt_ptr = mempcpy(opt_ptr, client6_data.server_id, client6_data.server_id->len + 2+2);
 	/* IA NA (contains requested IP) */
 	if (client6_data.ia_na)
 		opt_ptr = mempcpy(opt_ptr, client6_data.ia_na, client6_data.ia_na->len + 2+2);
@@ -859,9 +952,11 @@ static NOINLINE int send_d6_renew(struct in6_addr *server_ipv6, struct in6_addr 
 	/* Add options: client-id,
 	 * "param req" option according to -O, options specified with -x
 	 */
-	opt_ptr = add_d6_client_options(opt_ptr);
+	opt_ptr = add_d6_client_options(opt_ptr, end);
+	if (!opt_ptr)
+		return -1;
 
-	bb_info_msg("sending %s", "renew");
+	bb_info_msg("sending %s", msg_type == D6_MSG_RENEW ? "renew" : "rebind");
 	if (server_ipv6)
 		return d6_send_kernel_packet_from_client_data_ifindex(
 			&packet, (opt_ptr - (uint8_t*) &packet),
@@ -917,11 +1012,6 @@ static NOINLINE int d6_recv_raw_packet(struct in6_addr *peer_ipv6, struct d6_pac
 		return bytes; /* returns -1 */
 	}
 
-	if (bytes < (int) (sizeof(packet.ip6) + sizeof(packet.udp))) {
-		log1s("packet is too short, ignoring");
-		return -2;
-	}
-
 	if (bytes < sizeof(packet.ip6) + ntohs(packet.ip6.ip6_plen)) {
 		/* packet is bigger than sizeof(packet), we did partial read */
 		log1s("oversized packet, ignoring");
@@ -930,6 +1020,15 @@ static NOINLINE int d6_recv_raw_packet(struct in6_addr *peer_ipv6, struct d6_pac
 
 	/* ignore any extra garbage bytes */
 	bytes = sizeof(packet.ip6) + ntohs(packet.ip6.ip6_plen);
+
+	if (bytes < (int) (
+			sizeof(packet.ip6) + sizeof(packet.udp)
+			+ offsetof(struct d6_packet, d6_options)
+			/* + 4 - does DHCPv6 require that at least one option is present? */
+	)) {
+		log1s("packet is too short, ignoring");
+		return -2;
+	}
 
 	/* make sure its the right packet for us, and that it passes sanity checks */
 	if (packet.ip6.ip6_nxt != IPPROTO_UDP
@@ -1132,12 +1231,11 @@ static void client_background(void)
 //usage:#endif
 //usage:#define udhcpc6_trivial_usage
 //usage:       "[-fbq"IF_UDHCP_VERBOSE("v")"R] [-t N] [-T SEC] [-A SEC|-n] [-i IFACE] [-s PROG]\n"
-//usage:       "	[-p PIDFILE]"IF_FEATURE_UDHCP_PORT(" [-P PORT]")" [-ldo] [-r IPv6] [-x OPT:VAL]... [-O OPT]..."
+//usage:       "	[-p PIDFILE]"IF_FEATURE_UDHCP_PORT(" [-P PORT]")" [-mldo] [-r IPv6] [-x OPT:VAL]... [-O OPT]..."
 //usage:#define udhcpc6_full_usage "\n"
 //usage:     "\n	-i IFACE	Interface to use (default "CONFIG_UDHCPC_DEFAULT_INTERFACE")"
 //usage:     "\n	-p FILE		Create pidfile"
 //usage:     "\n	-s PROG		Run PROG at DHCP events (default "CONFIG_UDHCPC6_DEFAULT_SCRIPT")"
-//usage:     "\n	-B		Request broadcast replies"
 //usage:     "\n	-t N		Send up to N discover packets"
 //usage:     "\n	-T SEC		Pause between packets (default 3)"
 //usage:     "\n	-A SEC		Wait if lease is not obtained (default 20)"
@@ -1155,6 +1253,7 @@ static void client_background(void)
 ////usage:	IF_FEATURE_UDHCPC_ARPING(
 ////usage:     "\n	-a		Use arping to validate offered address"
 ////usage:	)
+//usage:     "\n	-m		Send multicast renew requests rather than unicast ones"
 //usage:     "\n	-l		Send 'information request' instead of 'solicit'"
 //usage:     "\n			(used for servers which do not assign IPv6 addresses)"
 //usage:     "\n	-r IPv6		Request this address ('no' to not request any IP)"
@@ -1187,7 +1286,7 @@ int udhcpc6_main(int argc UNUSED_PARAM, char **argv)
 	int discover_retries = 3;
 	struct in6_addr srv6_buf;
 	struct in6_addr ipv6_buf;
-	struct in6_addr *requested_ipv6;
+	struct in6_addr *requested_ipv6; /* either NULL or -> ipv6_buf */
 	int packet_num;
 	int timeout; /* must be signed */
 	int lease_remaining; /* must be signed */
@@ -1212,12 +1311,14 @@ int udhcpc6_main(int argc UNUSED_PARAM, char **argv)
 	/* Parse command line */
 	opt = getopt32long(argv, "^"
 		/* O,x: list; -T,-t,-A take numeric param */
-		"i:np:qRr:s:T:+t:+SA:+O:*ox:*fld"
+		"i:np:qRr:s:T:+t:+SA:+O:*ox:*fmld"
 		USE_FOR_MMU("b")
 		///IF_FEATURE_UDHCPC_ARPING("a")
 		IF_FEATURE_UDHCP_PORT("P:")
 		"v"
-		"\0" IF_UDHCP_VERBOSE("vv") /* -v is a counter */
+		"\0"
+		"b-n:n-b" /* last -b or -n wins */
+		IF_UDHCP_VERBOSE(":vv") /* -v is a counter */
 		, udhcpc6_longopts
 		, &client_data.interface, &client_data.pidfile, &str_r /* i,p */
 		, &client_data.script /* s */
@@ -1312,11 +1413,14 @@ int udhcpc6_main(int argc UNUSED_PARAM, char **argv)
 	/* Goes to stdout (unless NOMMU) and possibly syslog */
 	bb_simple_info_msg("started, v"BB_VER);
 
-	client_data.state = INIT_SELECTING;
+ deconfig_and_set_INIT_SELECTING:
 	d6_run_script_no_option("deconfig");
+ set_INIT_SELECTING:
+	client_data.state = INIT_SELECTING;
 	packet_num = 0;
 	timeout = 0;
 	lease_remaining = 0;
+	client_data.first_secs = 0;
 
 	/* Main event loop. select() waits on signal pipe and possibly
 	 * on sockfd.
@@ -1361,7 +1465,7 @@ int udhcpc6_main(int argc UNUSED_PARAM, char **argv)
 				if (errno == EINTR) {
 					continue;
 				}
-				/* Else: an error occured, panic! */
+				/* Else: an error occurred, panic! */
 				bb_simple_perror_msg_and_die("poll");
 			}
 		}
@@ -1410,13 +1514,7 @@ int udhcpc6_main(int argc UNUSED_PARAM, char **argv)
 					bb_simple_info_msg("no lease, forking to background");
 					client_background();
 					/* do not background again! */
-					opt = ((opt & ~(OPT_b|OPT_n)) | OPT_f);
-					/* ^^^ also disables -n (-b takes priority over -n):
-					 * ifup's default udhcpc options are -R -n,
-					 * and users want to be able to add -b
-					 * (in a config file) to make it background
-					 * _and not exit_.
-					 */
+					opt = ((opt & ~OPT_b) | OPT_f);
 				} else
 #endif
 				if (opt & OPT_n) { /* abort if no lease */
@@ -1465,7 +1563,8 @@ int udhcpc6_main(int argc UNUSED_PARAM, char **argv)
 					if (opt & OPT_l)
 						send_d6_info_request();
 					else
-						send_d6_renew(&srv6_buf, requested_ipv6);
+						send_d6_renew(D6_MSG_RENEW,
+								OPT_m ? NULL : &srv6_buf, requested_ipv6);
 					timeout = discover_timeout;
 					packet_num++;
 					continue;
@@ -1482,6 +1581,8 @@ int udhcpc6_main(int argc UNUSED_PARAM, char **argv)
 				/* Switch to bcast receive */
 				change_listen_mode(LISTEN_RAW);
 				packet_num = 0;
+				client_data.xid = random_xid();
+				client_data.first_secs = 0;
 				/* fall right through */
 			case REBINDING:
 				/* Lease is *really* about to run out,
@@ -1489,9 +1590,8 @@ int udhcpc6_main(int argc UNUSED_PARAM, char **argv)
 				if (lease_remaining > 0 && packet_num < 3) {
 					if (opt & OPT_l)
 						send_d6_info_request();
-					else /* send a broadcast renew request */
-//TODO: send_d6_renew uses D6_MSG_RENEW message, should we use D6_MSG_REBIND here instead?
-						send_d6_renew(/*server_ipv6:*/ NULL, requested_ipv6);
+					else /* send a multicast rebind request */
+						send_d6_renew(D6_MSG_REBIND, /*server_ipv6:*/ NULL, requested_ipv6);
 					timeout = discover_timeout;
 					packet_num++;
 					continue;
@@ -1499,12 +1599,9 @@ int udhcpc6_main(int argc UNUSED_PARAM, char **argv)
 				/* Timed out, enter init state */
 				change_listen_mode(LISTEN_NONE);
 				bb_simple_info_msg("lease lost, entering init state");
-				d6_run_script_no_option("deconfig");
-				client_data.state = INIT_SELECTING;
-				client_data.first_secs = 0; /* make secs field count from 0 */
-				timeout = 0;
-				packet_num = 0;
-				continue;
+				/* will set timeout = packet_num = lease_remaining = 0 */
+				/* also makes secs count from 0: client_data.first_secs = 0 */
+				goto deconfig_and_set_INIT_SELECTING;
 			/* case RELEASED: */
 			}
 			/* RELEASED state (when we got SIGUSR2) ends up here.
@@ -1572,7 +1669,8 @@ int udhcpc6_main(int argc UNUSED_PARAM, char **argv)
 
 			/* A packet is ready, read it */
 			if (client_data.listen_mode == LISTEN_KERNEL)
-				len = d6_recv_kernel_packet(&srv6_buf, &packet, client_data.sockfd);
+				len = d6_recv_kernel_packet(/*&srv6_buf,*/ &packet, client_data.sockfd);
+//TODO: explain why we aren't recording server's IPv6 address here - is it ok? bug?
 			else
 				len = d6_recv_raw_packet(&srv6_buf, &packet, client_data.sockfd);
 			if (len == -1) {
@@ -1607,62 +1705,6 @@ int udhcpc6_main(int argc UNUSED_PARAM, char **argv)
 		case RENEW_REQUESTED:
 		case REBINDING:
 			if (packet.d6_msg_type == D6_MSG_REPLY) {
-				unsigned start;
-				uint32_t lease_seconds;
-				struct d6_option *option;
-				unsigned address_timeout;
-				unsigned prefix_timeout;
- type_is_ok:
-				change_listen_mode(LISTEN_NONE);
-
-				address_timeout = 0;
-				prefix_timeout = 0;
-				option = d6_find_option(packet.d6_options, packet_end, D6_OPT_STATUS_CODE);
-				if (option && (option->data[0] | option->data[1]) != 0) {
-///FIXME:
-//    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-//    |       OPTION_STATUS_CODE      |         option-len            |
-//    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-//    |          status-code          |                               |
-//    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+                               |
-//    .                        status-message                         .
-//    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-// so why do we think it's NAK if data[0] is zero but data[1] is not? That's wrong...
-// we should also check that option->len is ok (i.e. not 0), right?
-					/* return to init state */
-					bb_info_msg("received DHCP NAK (%u)", option->data[4]);
-					d6_run_script(packet.d6_options,
-							packet_end, "nak");
-					if (client_data.state != REQUESTING)
-						d6_run_script_no_option("deconfig");
-					sleep(3); /* avoid excessive network traffic */
-					client_data.state = INIT_SELECTING;
-					client_data.first_secs = 0; /* make secs field count from 0 */
-					requested_ipv6 = NULL;
-					timeout = 0;
-					packet_num = 0;
-					continue;
-				}
-				option = d6_copy_option(packet.d6_options, packet_end, D6_OPT_SERVERID);
-				if (!option) {
-					bb_simple_info_msg("no server ID, ignoring packet");
-					continue;
-					/* still selecting - this server looks bad */
-				}
-//Note: we do not bother comparing server IDs in Advertise and Reply msgs.
-//server_id variable is used solely for creation of proper server_id option
-//in outgoing packets. (why DHCPv6 even introduced it is a mystery).
-				free(client6_data.server_id);
-				client6_data.server_id = option;
-				if (packet.d6_msg_type == D6_MSG_ADVERTISE) {
-					/* enter requesting state */
-					change_listen_mode(LISTEN_RAW);
-					client_data.state = REQUESTING;
-					timeout = 0;
-					packet_num = 0;
-					continue;
-				}
-				/* It's a D6_MSG_REPLY */
 /*
  * RFC 3315 18.1.8. Receipt of Reply Messages
  *
@@ -1748,6 +1790,67 @@ int udhcpc6_main(int argc UNUSED_PARAM, char **argv)
  * .                                                               .
  * +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
  */
+				unsigned start;
+				uint32_t lease_seconds;
+				struct d6_option *option;
+				unsigned address_timeout;
+				unsigned prefix_timeout;
+ type_is_ok:
+				change_listen_mode(LISTEN_NONE);
+
+				address_timeout = 0;
+				prefix_timeout = 0;
+				option = d6_find_option(packet.d6_options, packet_end, D6_OPT_STATUS_CODE);
+				if (option) {
+//    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+//    |       OPTION_STATUS_CODE      |         option-len            |
+//    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+//    |          status-code          |                               |
+//    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+                               |
+//    .                        status-message                         .
+//    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+					unsigned len, status;
+					len = ((unsigned)option->len_hi << 8) + option->len;
+					if (len < 2) {
+						bb_simple_error_msg("invalid OPTION_STATUS_CODE, ignoring packet");
+						continue;
+					}
+					status = ((unsigned)option->data[0] << 8) + option->data[1];
+					if (status != 0) {
+//TODO: handle status == 5 (UseMulticast)?
+						/* return to init state */
+						bb_info_msg("received DHCP NAK: %u '%.*s'", status, len - 2, option->data + 2);
+						d6_run_script(packet.d6_options, packet_end, "nak");
+						if (client_data.state != REQUESTING) {
+  deconfig_pause_and_set_INIT_SELECTING:
+							d6_run_script_no_option("deconfig");
+						}
+						sleep(3); /* avoid excessive network traffic */
+						requested_ipv6 = NULL;
+						/* will set timeout = packet_num = lease_remaining = 0 */
+						/* also makes secs count from 0: client_data.first_secs = 0 */
+						goto set_INIT_SELECTING;
+					}
+				}
+				option = d6_copy_option(packet.d6_options, packet_end, D6_OPT_SERVERID);
+				if (!option) {
+					bb_simple_info_msg("no server ID, ignoring packet");
+					continue;
+					/* still selecting - this server looks bad */
+				}
+//Note: we do not bother comparing server IDs in Advertise and Reply msgs.
+//server_id variable is used solely for creation of proper server_id option
+//in outgoing packets. (why DHCPv6 even introduced it is a mystery).
+				free(client6_data.server_id);
+				client6_data.server_id = option;
+				if (packet.d6_msg_type == D6_MSG_ADVERTISE) {
+					/* enter requesting state */
+					change_listen_mode(LISTEN_RAW);
+					client_data.state = REQUESTING;
+					timeout = 0;
+					packet_num = 0;
+					continue;
+				}
 				if (option_mask32 & OPT_r) {
 					struct d6_option *iaaddr;
 
@@ -1775,22 +1878,40 @@ int udhcpc6_main(int argc UNUSED_PARAM, char **argv)
 							"IAADDR", iaaddr->len);
 						continue;
 					}
-					/* Note: the address is sufficiently aligned for cast:
-					 * we _copied_ IA-NA, and copy is always well-aligned.
-					 */
-					requested_ipv6 = (struct in6_addr*) iaaddr->data;
+					memcpy(&ipv6_buf, iaaddr->data, sizeof(ipv6_buf));
+					requested_ipv6 = &ipv6_buf;
 					move_from_unaligned32(lease_seconds, iaaddr->data + 16 + 4);
 					lease_seconds = ntohl(lease_seconds);
-/// TODO: check for 0 lease time?
 					bb_info_msg("%s obtained, lease time %u",
 						"IPv6", /*inet_ntoa(temp_addr),*/ (unsigned)lease_seconds);
 					address_timeout = lease_seconds;
+					/* A zero valid lifetime revokes the address */
+					if (address_timeout == 0) {
+ lease_revoked:
+						bb_simple_info_msg("lease revoked, entering init state");
+						goto deconfig_pause_and_set_INIT_SELECTING;
+					}
 				}
 				if (option_mask32 & OPT_d) {
 					struct d6_option *iaprefix;
 
 					free(client6_data.ia_pd);
 					client6_data.ia_pd = d6_copy_option(packet.d6_options, packet_end, D6_OPT_IA_PD);
+//  0                   1                   2                   3
+//  0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+// +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+// |         OPTION_IA_PD          |         option-length         |
+// +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+// |                         IAID (4 octets)                       |
+// +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+// |                              T1                               |
+// +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+// |                              T2                               |
+// +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+// .                                                               .
+// .                          IA_PD-options                        .
+// .                                                               .
+// +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
 					if (!client6_data.ia_pd) {
 						bb_info_msg("no %s option%s", "IA_PD", ", ignoring packet");
 						continue;
@@ -1818,6 +1939,10 @@ int udhcpc6_main(int argc UNUSED_PARAM, char **argv)
 					bb_info_msg("%s obtained, lease time %u",
 						"prefix", /*inet_ntoa(temp_addr),*/ (unsigned)lease_seconds);
 					prefix_timeout = lease_seconds;
+					/* A zero valid lifetime revokes the prefix */
+					if (prefix_timeout == 0) {
+						goto lease_revoked;
+					}
 				}
 				if (!address_timeout)
 					address_timeout = prefix_timeout;

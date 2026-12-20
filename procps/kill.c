@@ -193,9 +193,16 @@ int kill_main(int argc UNUSED_PARAM, char **argv)
 	if (!is_killall5 && arg[0] == '-' && arg[1] == '\0')
 		goto do_it_sooner;
 
-	if (argv[1] && arg[0] == 's' && arg[1] == '\0') { /* -s SIG? */
-		arg = *++argv;
-	} /* else it must be -SIG */
+	if (arg[0] == 's') {
+		if (!arg[1] && argv[1]) /* -s SIG? */
+			arg = *++argv;
+		else { /* -something */
+			signo = get_signum(arg);
+			if (signo >= 0) /* example: -segv is interpreted as -SIG, not -sSIG */
+				goto do_it_sooner;
+			arg++; /* try -sSIG */
+		}
+	}
 	signo = get_signum(arg);
 	if (signo < 0) {
 		bb_error_msg("bad signal name '%s'", arg);

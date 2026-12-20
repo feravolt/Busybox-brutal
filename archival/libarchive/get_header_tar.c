@@ -50,7 +50,7 @@ static unsigned long long getOctal(char *str, int len)
 		 * NB: tarballs with NEGATIVE unix times encoded that way were seen!
 		 */
 		/* Sign-extend 7bit 'first' to 64bit 'v' (that is, using 6th bit as sign): */
-		first <<= 1;
+		first = (uint8_t)first << 1; /* placate UBSan (it doesn't like signed left shift here) */
 		first >>= 1; /* now 7th bit = 6th bit */
 		v = first;   /* sign-extend 8 bits to 64 */
 		while (--len != 0)
@@ -151,7 +151,7 @@ static void process_pax_hdr(archive_handle_t *archive_handle, unsigned sz, int g
 static void die_if_bad_fnamesize(off_t sz)
 {
 	if ((uoff_t)sz > 0xfff) /* more than 4k?! no funny business please */
-		bb_simple_error_msg_and_die("bad archive");
+		bb_die_corrupted_data();
 }
 #endif
 
@@ -454,15 +454,22 @@ char FAST_FUNC get_header_tar(archive_handle_t *archive_handle)
 #endif
 
 	/* Everything up to and including last ".." component is stripped */
-	overlapping_strcpy(file_header->name, strip_unsafe_prefix(file_header->name));
-//TODO: do the same for file_header->link_target?
+	strip_unsafe_prefix(file_header->name);
+	if (file_header->link_target && !S_ISLNK(file_header->mode)) {
+		/* GNU tar 1.34 examples:
+		 * tar: Removing leading '/' from hard link targets
+		 * tar: Removing leading '../' from hard link targets
+		 * tar: Removing leading 'etc/../' from hard link targets
+		 */
+		strip_unsafe_prefix(file_header->link_target);
+	}
 
 	/* Strip trailing '/' in directories */
 	/* Must be done after mode is set as '/' is used to check if it's a directory */
 	cp = last_char_is(file_header->name, '/');
 
 	if (archive_handle->filter(archive_handle) == EXIT_SUCCESS) {
-		archive_handle->action_header(/*archive_handle->*/ file_header);
+		archive_handle->action_header(archive_handle);
 		/* Note that we kill the '/' only after action_header() */
 		/* (like GNU tar 1.15.1: verbose mode outputs "dir/dir/") */
 		if (cp)

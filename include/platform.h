@@ -151,6 +151,21 @@
 # endif
 #endif
 
+/* Somewhere after gcc-9, it stopped recognizing "int var = var;" initializer
+ * as the "this variable is intentionally not initialized, don't warn" idiom.
+ */
+#if !__GNUC_PREREQ(10,0)
+# define UNINITIALIZED_VAR(var,zero) var = var
+#else
+# define UNINITIALIZED_VAR(var,zero) var = zero
+/* NB: in case newer gcc is able to see that the variable
+ * is never used before initialization on all possible code paths,
+ * you can use int UNINITIALIZED_VAR(var,var);
+ * instead of  int UNINITIALIZED_VAR(var,0);
+ * and avoid having extra zeroing instruction.
+ */
+#endif
+
 
 /* ---- Endian Detection ------------------------------------ */
 
@@ -187,7 +202,7 @@
 #elif defined(BYTE_ORDER) && BYTE_ORDER == LITTLE_ENDIAN
 # define BB_BIG_ENDIAN 0
 # define BB_LITTLE_ENDIAN 1
-#elif defined(__386__)
+#elif defined(__i386__)
 # define BB_BIG_ENDIAN 0
 # define BB_LITTLE_ENDIAN 1
 #else
@@ -209,6 +224,9 @@
 # define SWAP_LE64(x) bb_bswap_64(x)
 # define IF_BIG_ENDIAN(...) __VA_ARGS__
 # define IF_LITTLE_ENDIAN(...)
+/* How do bytes a,b,c,d (sequential in memory) look if fetched into uint32_t? */
+# define PACK32_BYTES(a,b,c,d) (uint32_t)((d)+((c)<<8)+((b)<<16)+((a)<<24))
+# define PACK64_LITERAL_STR(s) (((uint64_t)PACK32_BYTES((s)[0],(s)[1],(s)[2],(s)[3])<<32) + PACK32_BYTES((s)[4],(s)[5],(s)[6],(s)[7]))
 #else
 # define SWAP_BE16(x) bswap_16(x)
 # define SWAP_BE32(x) bswap_32(x)
@@ -218,6 +236,8 @@
 # define SWAP_LE64(x) (x)
 # define IF_BIG_ENDIAN(...)
 # define IF_LITTLE_ENDIAN(...) __VA_ARGS__
+# define PACK32_BYTES(a,b,c,d) (uint32_t)((a)+((b)<<8)+((c)<<16)+((d)<<24))
+# define PACK64_LITERAL_STR(s) (((uint64_t)PACK32_BYTES((s)[4],(s)[5],(s)[6],(s)[7])<<32) + PACK32_BYTES((s)[0],(s)[1],(s)[2],(s)[3]))
 #endif
 
 
@@ -267,6 +287,7 @@ typedef uint64_t bb__aliased_uint64_t FIX_ALIASING;
 #endif
 
 /* Unaligned, fixed-endian accessors */
+#define get_unaligned_le16(buf) ({ uint16_t v; move_from_unaligned16(v, buf); SWAP_LE16(v); })
 #define get_unaligned_le32(buf) ({ uint32_t v; move_from_unaligned32(v, buf); SWAP_LE32(v); })
 #define get_unaligned_be32(buf) ({ uint32_t v; move_from_unaligned32(v, buf); SWAP_BE32(v); })
 #define put_unaligned_le32(val, buf) move_to_unaligned32(buf, SWAP_LE32(val))

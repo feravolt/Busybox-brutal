@@ -11,7 +11,7 @@
 //config:	help
 //config:	blkdiscard discards sectors on a given device.
 
-//applet:IF_BLKDISCARD(APPLET_NOEXEC(blkdiscard, blkdiscard, BB_DIR_USR_BIN, BB_SUID_DROP, blkdiscard))
+//applet:IF_BLKDISCARD(APPLET_NOEXEC(blkdiscard, blkdiscard, BB_DIR_SBIN, BB_SUID_DROP, blkdiscard))
 
 //kbuild:lib-$(CONFIG_BLKDISCARD) += blkdiscard.o
 
@@ -61,8 +61,7 @@ int blkdiscard_main(int argc UNUSED_PARAM, char **argv)
 
 	fd = xopen(argv[0], O_RDWR|O_EXCL);
 //Why bother, BLK[SEC]DISCARD will fail on non-blockdevs anyway?
-//	xfstat(fd, &st);
-//	if (!S_ISBLK(st.st_mode))
+//	if (!S_ISBLK(xfstat_mode(fd)))
 //		bb_error_msg_and_die("%s: not a block device", argv[0]);
 
 	offset = xatoull_sfx(offset_str, kMG_suffixes);
@@ -70,6 +69,7 @@ int blkdiscard_main(int argc UNUSED_PARAM, char **argv)
 	if (opts & OPT_LENGTH)
 		length = xatoull_sfx(length_str, kMG_suffixes);
 	else {
+		/* BLKGETSIZE64 takes pointer to uint64_t, not ullong */
 		xioctl(fd, BLKGETSIZE64, &length);
 		length -= offset;
 	}

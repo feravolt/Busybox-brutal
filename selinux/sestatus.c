@@ -92,7 +92,7 @@ static void read_config(char **pc, int npc, char **fc, int nfc)
 
 static void display_verbose(void)
 {
-	security_context_t con, _con;
+	char *con, *_con;
 	char *fc[50], *pc[50], *cterm;
 	pid_t *pidList;
 	int i;
@@ -131,13 +131,13 @@ static void display_verbose(void)
 	puts("\nFile contexts:");
 
 	cterm = xmalloc_ttyname(0);
-//FIXME: if cterm == NULL, we segfault!??
-	puts(cterm);
 	if (cterm && lgetfilecon(cterm, &con) >= 0) {
 		printf(COL_FMT "%s\n", "Controlling term:", con);
 		if (ENABLE_FEATURE_CLEAN_UP)
 			freecon(con);
 	}
+	if (ENABLE_FEATURE_CLEAN_UP)
+		free(cterm);
 
 	for (i = 0; fc[i] != NULL; i++) {
 		struct stat stbuf;

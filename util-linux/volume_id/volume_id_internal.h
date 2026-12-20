@@ -23,8 +23,11 @@
 
 PUSH_AND_SET_FUNCTION_VISIBILITY_TO_HIDDEN
 
-#define dbg(...) ((void)0)
-/* #define dbg(...) bb_error_msg(__VA_ARGS__) */
+#if 1
+# define dbg(...) ((void)0)
+#else
+# define dbg(...) bb_error_msg(__VA_ARGS__)
+#endif
 
 /* volume_id.h */
 
@@ -60,7 +63,9 @@ struct volume_id_partition {
 struct volume_id {
 	int		fd;
 //	int		fd_close:1;
-	int		error;
+	/* UNKNOWN_SIZE: unknown, N: seek+read stopped at N prematurely */
+	unsigned	known_size;
+#define UNKNOWN_SIZE UINT_MAX
 	size_t		sbbuf_len;
 	size_t		seekbuf_len;
 	uint8_t		*sbbuf;
@@ -84,6 +89,18 @@ struct volume_id {
 //	smallint	usage_id;
 //	const char	*usage;
 };
+
+// Technically, the tiniest possible linux FS image (romfs) with only "." and ".." is:
+//00000000 2D 72 6F 6D 31 66 73 2D 00 00 00 60 A1 27 1D 06 -rom1fs-...`.'..
+//00000010 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ................
+//00000020 00 00 00 49 00 00 00 20 00 00 00 00 D1 FF FF 97 ...I... ........
+//00000030 2E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ................
+//00000040 00 00 00 00 00 00 00 20 00 00 00 00 D1 D1 FF E0 ....... ........
+//00000050 2E 2E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ................
+// but kernel won't mount it unless it's padded to 1K.
+// Stop trying new FS types in volume_id_probe_all() outright
+// if a previous probe had a read which stopped before 1K:
+#define MIN_VALID_FS_SIZE 1024
 
 struct volume_id* FAST_FUNC volume_id_open_node(int fd);
 int FAST_FUNC volume_id_probe_all(struct volume_id *id, /*uint64_t off,*/ uint64_t size);
@@ -132,16 +149,18 @@ enum endian {
 	BE = 1
 };
 
-void volume_id_set_unicode16(char *str, size_t len, const uint8_t *buf, enum endian endianess, size_t count);
-//void volume_id_set_usage(struct volume_id *id, enum volume_id_usage usage_id);
-//void volume_id_set_usage_part(struct volume_id_partition *part, enum volume_id_usage usage_id);
-//void volume_id_set_label_raw(struct volume_id *id, const uint8_t *buf, size_t count);
-void volume_id_set_label_string(struct volume_id *id, const uint8_t *buf, size_t count);
-void volume_id_set_label_unicode16(struct volume_id *id, const uint8_t *buf, enum endian endianess, size_t count);
-void volume_id_set_uuid(struct volume_id *id, const uint8_t *buf, enum uuid_format format);
-void *volume_id_get_buffer(struct volume_id *id, uint64_t off, size_t len);
-void volume_id_free_buffer(struct volume_id *id);
+void FAST_FUNC volume_id_set_unicode16(char *str, size_t len, const uint8_t *buf, enum endian endianess, size_t count);
+//void FAST_FUNC volume_id_set_usage(struct volume_id *id, enum volume_id_usage usage_id);
+//void FAST_FUNC volume_id_set_usage_part(struct volume_id_partition *part, enum volume_id_usage usage_id);
+//void FAST_FUNC volume_id_set_label_raw(struct volume_id *id, const uint8_t *buf, size_t count);
+void FAST_FUNC volume_id_set_label_string(struct volume_id *id, const uint8_t *buf, size_t count);
+void FAST_FUNC volume_id_set_label_unicode16(struct volume_id *id, const uint8_t *buf, enum endian endianess, size_t count);
+void FAST_FUNC volume_id_set_uuid(struct volume_id *id, const uint8_t *buf, enum uuid_format format);
+void* FAST_FUNC volume_id_get_buffer(struct volume_id *id, uint64_t off, size_t len);
+void FAST_FUNC volume_id_free_buffer(struct volume_id *id);
 
+int FAST_FUNC good_blocksize_512(unsigned blksz);
+int FAST_FUNC good_blocksize_512_to_4k(unsigned blksz);
 
 /* Probe routines */
 

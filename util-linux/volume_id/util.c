@@ -17,10 +17,25 @@
  *	License along with this library; if not, write to the Free Software
  *	Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
  */
-
 #include "volume_id_internal.h"
 
-void volume_id_set_unicode16(char *str, size_t len, const uint8_t *buf, enum endian endianess, size_t count)
+int FAST_FUNC good_blocksize_512(unsigned blksz)
+{
+	unsigned bitshift;
+	if (blksz < 512)
+		return 0;
+	if (blksz & (blksz-1))
+		return 0;
+	bitshift = bb_popcnt_32(blksz - 1);
+	return bitshift;
+}
+int FAST_FUNC good_blocksize_512_to_4k(unsigned blksz)
+{
+	unsigned bitshift = good_blocksize_512(blksz);
+	return bitshift <= 12 ? bitshift : 0;
+}
+
+void FAST_FUNC volume_id_set_unicode16(char *str, size_t len, const uint8_t *buf, enum endian endianess, size_t count)
 {
 	unsigned i, j;
 	unsigned c;
@@ -82,19 +97,19 @@ static const char *usage_to_string(enum volume_id_usage usage_id)
 	return NULL;
 }
 
-void volume_id_set_usage_part(struct volume_id_partition *part, enum volume_id_usage usage_id)
+void FAST_FUNC volume_id_set_usage_part(struct volume_id_partition *part, enum volume_id_usage usage_id)
 {
 	part->usage_id = usage_id;
 	part->usage = usage_to_string(usage_id);
 }
 
-void volume_id_set_usage(struct volume_id *id, enum volume_id_usage usage_id)
+void FAST_FUNC volume_id_set_usage(struct volume_id *id, enum volume_id_usage usage_id)
 {
 	id->usage_id = usage_id;
 	id->usage = usage_to_string(usage_id);
 }
 
-void volume_id_set_label_raw(struct volume_id *id, const uint8_t *buf, size_t count)
+void FAST_FUNC volume_id_set_label_raw(struct volume_id *id, const uint8_t *buf, size_t count)
 {
 	memcpy(id->label_raw, buf, count);
 	id->label_raw_len = count;
@@ -112,9 +127,13 @@ static size_t strnlen(const char *s, size_t maxlen)
 }
 #endif
 
-void volume_id_set_label_string(struct volume_id *id, const uint8_t *buf, size_t count)
+void FAST_FUNC volume_id_set_label_string(struct volume_id *id, const uint8_t *buf, size_t count)
 {
 	unsigned i;
+
+	/* Do not overflow label[VOLUME_ID_LABEL_SIZE+1] */
+	if (count > VOLUME_ID_LABEL_SIZE)
+		count = VOLUME_ID_LABEL_SIZE;
 
 	memcpy(id->label, buf, count);
 
@@ -127,12 +146,12 @@ void volume_id_set_label_string(struct volume_id *id, const uint8_t *buf, size_t
 	id->label[i+1] = '\0';
 }
 
-void volume_id_set_label_unicode16(struct volume_id *id, const uint8_t *buf, enum endian endianess, size_t count)
+void FAST_FUNC volume_id_set_label_unicode16(struct volume_id *id, const uint8_t *buf, enum endian endianess, size_t count)
 {
 	volume_id_set_unicode16(id->label, sizeof(id->label), buf, endianess, count);
 }
 
-void volume_id_set_uuid(struct volume_id *id, const uint8_t *buf, enum uuid_format format)
+void FAST_FUNC volume_id_set_uuid(struct volume_id *id, const uint8_t *buf, enum uuid_format format)
 {
 	unsigned i;
 	unsigned count = (format == UUID_DCE_STRING ? VOLUME_ID_UUID_SIZE : 4 << format);
@@ -158,13 +177,7 @@ set:
 			buf[3], buf[2], buf[1], buf[0]);
 		break;
 	case UUID_DCE:
-		sprintf(id->uuid,
-			"%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
-			buf[0], buf[1], buf[2], buf[3],
-			buf[4], buf[5],
-			buf[6], buf[7],
-			buf[8], buf[9],
-			buf[10], buf[11], buf[12], buf[13], buf[14], buf[15]);
+		format_uuid_DCE_37_chars(id->uuid, buf);
 		break;
 	case UUID_DCE_STRING:
 		memcpy(id->uuid, buf, count);
@@ -176,32 +189,35 @@ set:
 /* Do not use xlseek here. With it, single corrupted filesystem
  * may result in attempt to seek past device -> exit.
  * It's better to ignore such fs and continue.  */
-void *volume_id_get_buffer(struct volume_id *id, uint64_t off, size_t len)
+void* FAST_FUNC volume_id_get_buffer(struct volume_id *id, uint64_t off, size_t len)
 {
 	uint8_t *dst;
-	unsigned small_off;
 	ssize_t read_len;
+
+	if (off + len < off)
+		return NULL; /* overflow!! */
+	if (id->known_size != UNKNOWN_SIZE
+	 && id->known_size < off + len
+	) {
+		return NULL; /* the image is known to be smaller, do not bother */
+	}
 
 	dbg("get buffer off 0x%llx(%llu), len 0x%zx",
 		(unsigned long long) off, (unsigned long long) off, len);
 
 	/* check if requested area fits in superblock buffer */
-	if (off + len <= SB_BUFFER_SIZE
-	 /* && off <= SB_BUFFER_SIZE - want this paranoid overflow check? */
-	) {
-		if (id->sbbuf == NULL) {
+	if (off + len <= SB_BUFFER_SIZE) {
+		if (id->sbbuf == NULL)
 			id->sbbuf = xmalloc(SB_BUFFER_SIZE);
-		}
-		small_off = off;
-		dst = id->sbbuf;
 
 		/* check if we need to read */
 		len += off;
 		if (len <= id->sbbuf_len)
-			goto ret; /* we already have it */
+			return id->sbbuf + off; /* we already have it */
 
-		dbg("read sbbuf len:0x%x", (unsigned) len);
+		dbg("read sbbuf len:0x%zx", len);
 		id->sbbuf_len = len;
+		dst = id->sbbuf;
 		off = 0;
 		goto do_read;
 	}
@@ -210,50 +226,60 @@ void *volume_id_get_buffer(struct volume_id *id, uint64_t off, size_t len)
 		dbg("seek buffer too small %d", SEEK_BUFFER_SIZE);
 		return NULL;
 	}
-	dst = id->seekbuf;
 
 	/* check if we need to read */
-	if ((off >= id->seekbuf_off)
-	 && ((off + len) <= (id->seekbuf_off + id->seekbuf_len))
+	if (off >= id->seekbuf_off
+	 && (off + len) <= (id->seekbuf_off + id->seekbuf_len)
 	) {
-		small_off = off - id->seekbuf_off; /* can't overflow */
-		goto ret; /* we already have it */
+		unsigned small_off = off - id->seekbuf_off; /* can't overflow */
+		return id->seekbuf + small_off; /* we already have it */
 	}
 
 	id->seekbuf_off = off;
 	id->seekbuf_len = len;
 	id->seekbuf = xrealloc(id->seekbuf, len);
-	small_off = 0;
 	dst = id->seekbuf;
 	dbg("read seekbuf off:0x%llx len:0x%zx",
 				(unsigned long long) off, len);
  do_read:
 	if (lseek(id->fd, off, SEEK_SET) != off) {
 		dbg("seek(0x%llx) failed", (unsigned long long) off);
+		off = lseek(id->fd, 0, SEEK_END);
+		if (off < 0)
+			off = 0;
+		read_len = 0;
 		goto err;
 	}
 	read_len = full_read(id->fd, dst, len);
 	if (read_len != len) {
-		dbg("requested 0x%x bytes, got 0x%x bytes",
-				(unsigned) len, (unsigned) read_len);
+		dbg("requested 0x%zx bytes, got 0x%zx bytes", len, read_len);
+		if (read_len < 0)
+			read_len = 0;
+		off += read_len;
  err:
-		/* No filesystem can be this tiny. It's most likely
-		 * non-associated loop device, empty drive and so on.
-		 * Flag it, making it possible to short circuit future
-		 * accesses. Rationale:
-		 * users complained of slow blkid due to empty floppy drives.
-		 */
-		if (off < 64*1024)
-			id->error = 1;
+		/* The image is definitely no more than OFF bytes large */
+		if (off < UNKNOWN_SIZE) {
+			/* ...and OFF is small, we can use
+			 * that knowledge to skip future probes:
+			 * cases such as non-associated loop devices,
+			 * empty (floppy) drives and so on.
+			 * Record it, avoiding future accesses. Users
+			 * complained of slow blkid due to empty floppys.
+			 */
+			id->known_size = off;
+		}
 		/* id->seekbuf_len or id->sbbuf_len is wrong now! Fixing. */
-		volume_id_free_buffer(id);
-		return NULL;
+		if (dst == id->sbbuf)
+			id->sbbuf_len = read_len;
+		else
+			id->seekbuf_len = read_len;
+		return NULL; /* "we can't read what you asked for" */
 	}
- ret:
-	return dst + small_off;
+
+	return dst;
 }
 
-void volume_id_free_buffer(struct volume_id *id)
+void FAST_FUNC volume_id_free_buffer(struct volume_id *id)
 {
 	free(id->sbbuf);
 	id->sbbuf = NULL;

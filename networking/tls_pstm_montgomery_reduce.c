@@ -135,7 +135,7 @@ asm(                                                       \
 	:"0"(_c[LO]), "1"(cy), "r"(mu), "r"(*tmpm++)           \
 	: "%rax", "%rdx", "cc")
 
-#define INNERMUL8				\
+#define INNERMUL8_disabled_for_bbox				\
 asm(							\
 	"movq 0(%5),%%rax    \n\t"  \
 	"movq 0(%2),%%r10    \n\t"  \
@@ -370,6 +370,7 @@ int32 FAST_FUNC pstm_montgomery_reduce(psPool_t *pool, pstm_int *a, pstm_int *m,
 	pstm_digit	*c, *_c, *tmpm, mu;
 	int32		oldused, x, y;
 	int		pa; //bbox: was int16
+	uint32          cSize;
 
 	pa = m->used;
 	if (pa > a->alloc) {
@@ -377,11 +378,13 @@ int32 FAST_FUNC pstm_montgomery_reduce(psPool_t *pool, pstm_int *a, pstm_int *m,
 		return PS_LIMIT_FAIL;
 	}
 
-	if (paD && paDlen >= (uint32)2*pa+1) {
+	cSize = (2 * pa + 1) * sizeof(pstm_digit);
+	if (paD && paDlen >= cSize) {
 		c = paD;
 		memset(c, 0x0, paDlen);
 	} else {
-		c = xzalloc(2*pa+1);//bbox
+		//bbox: dead code, all callers always pass paD:
+		c = xzalloc(cSize); //bbox
 	}
 	/* copy the input */
 	oldused = a->used;
@@ -398,7 +401,7 @@ int32 FAST_FUNC pstm_montgomery_reduce(psPool_t *pool, pstm_int *a, pstm_int *m,
 		_c   = c + x;
 		tmpm = m->dp;
 		y = 0;
-#ifdef PSTM_X86_64
+#ifdef INNERMUL8 //bbox: PSTM_X86_64
 		for (; y < (pa & ~7); y += 8) {
 			INNERMUL8;
 			_c   += 8;
@@ -441,7 +444,8 @@ int32 FAST_FUNC pstm_montgomery_reduce(psPool_t *pool, pstm_int *a, pstm_int *m,
 			x = PS_MEM_FAIL;
 		}
 	}
-	if (paDlen < (uint32)2*pa+1) {
+	//bbox: dead code, all callers always pass paD:
+	if (c != paD) {
 		psFree(c, pool);
 	}
 	return x;

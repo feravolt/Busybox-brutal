@@ -237,7 +237,6 @@ int mkfs_ext2_main(int argc UNUSED_PARAM, char **argv)
 	uint32_t lost_and_found_blocks;
 	time_t timestamp;
 	const char *label = "";
-	struct stat st;
 	struct ext2_super_block *sb; // superblock
 	struct ext2_group_desc *gd; // group descriptors
 	struct ext2_inode *inode;
@@ -246,7 +245,8 @@ int mkfs_ext2_main(int argc UNUSED_PARAM, char **argv)
 
 	// using global "option_mask32" instead of local "opts":
 	// we are register starved here
-	/*opts =*/ getopt32(argv, "cl:b:+f:i:+I:+J:G:N:m:+o:g:L:M:O:r:E:T:U:jnqvFS",
+	/*opts =*/ getopt32(argv, "^" "cl:b:+f:i:+I:+J:G:N:m:+o:g:L:M:O:r:E:T:U:jnqvFS"
+		"\0" "-1",
 		/*lbfi:*/ NULL, &bs, NULL, &bpi,
 		/*IJGN:*/ &user_inodesize, NULL, NULL, NULL,
 		/*mogL:*/ &reserved_percent, NULL, NULL, &label,
@@ -255,10 +255,12 @@ int mkfs_ext2_main(int argc UNUSED_PARAM, char **argv)
 	argv += optind; // argv[0] -- device
 
 	// open the device, check the device is a block device
-	xmove_fd(xopen(argv[0], O_WRONLY), fd);
-	xfstat(fd, &st, argv[0]);
-	if (!S_ISBLK(st.st_mode) && !(option_mask32 & OPT_F))
-		bb_error_msg_and_die("%s: not a block device", argv[0]);
+	xmove_fd(xopen(argv[0], O_RDWR), fd);
+	if (!(option_mask32 & OPT_F)) {
+		mode_t st_mode = xfstat_mode(fd, argv[0]);
+		if (!S_ISBLK(st_mode))
+			bb_error_msg_and_die("%s: not a block device", argv[0]);
+	}
 
 	// check if it is mounted
 	// N.B. what if we format a file? find_mount_point will return false negative since
@@ -267,7 +269,9 @@ int mkfs_ext2_main(int argc UNUSED_PARAM, char **argv)
 		bb_simple_error_msg_and_die("can't format mounted filesystem");
 
 	// get size in kbytes
-	kilobytes = get_volume_size_in_bytes(fd, argv[1], 1024, /*extend:*/ !(option_mask32 & OPT_n)) / 1024;
+	kilobytes = get_volume_size_in_bytes(fd, argv[1], 1024,
+			/*minsize:*/ 16*1024 | /*extend:*/ !(option_mask32 & OPT_n)
+		) / 1024;
 
 	bytes_per_inode = 16384;
 	if (kilobytes < 512*1024)

@@ -43,6 +43,7 @@ static int
 get_label_uuid(int fd, char **label, char **uuid, const char **type)
 {
 	int rv = 1;
+	/* BLKGETSIZE64 takes pointer to uint64_t, not ullong */
 	uint64_t size;
 	struct volume_id *vid;
 
@@ -109,7 +110,7 @@ uuidcache_check_device(struct recursive_state *state UNUSED_PARAM,
 	/* note: this check rejects links to devices, among other nodes */
 	if (!S_ISBLK(statbuf->st_mode)
 #if ENABLE_FEATURE_VOLUMEID_UBIFS
-	 && !(S_ISCHR(statbuf->st_mode) && strncmp(bb_basename(device), "ubi", 3) == 0)
+	 && !(S_ISCHR(statbuf->st_mode) && is_prefixed_with(bb_basename(device), "ubi"))
 #endif
 	)
 		return TRUE;
@@ -130,7 +131,7 @@ uuidcache_check_device(struct recursive_state *state UNUSED_PARAM,
 static struct uuidCache_s*
 uuidcache_init(int scan_devices)
 {
-	dbg("DBG: uuidCache=%x, uuidCache");
+	dbg("DBG: uuidCache=%p", uuidCache);
 	if (uuidCache)
 		return uuidCache;
 
@@ -229,7 +230,8 @@ get_spec_by_volume_label(const char *s, int *major, int *minor)
 #endif // UNUSED
 
 /* Used by blkid */
-void display_uuid_cache(int scan_devices)
+
+void FAST_FUNC display_uuid_cache(int scan_devices)
 {
 	struct uuidCache_s *uc;
 
@@ -249,7 +251,7 @@ void display_uuid_cache(int scan_devices)
 	}
 }
 
-int add_to_uuid_cache(const char *device)
+int FAST_FUNC add_to_uuid_cache(const char *device)
 {
 	char *uuid = uuid; /* for compiler */
 	char *label = label;
@@ -271,10 +273,8 @@ int add_to_uuid_cache(const char *device)
 	return 0;
 }
 
-
-/* Used by mount and findfs */
-
-char *get_devname_from_label(const char *spec)
+/* Used by mount, findfs, swapon, fsck */
+static char *get_devname_from_label(const char *spec)
 {
 	struct uuidCache_s *uc;
 
@@ -287,8 +287,7 @@ char *get_devname_from_label(const char *spec)
 	}
 	return NULL;
 }
-
-char *get_devname_from_uuid(const char *spec)
+static char *get_devname_from_uuid(const char *spec)
 {
 	struct uuidCache_s *uc;
 
@@ -302,15 +301,14 @@ char *get_devname_from_uuid(const char *spec)
 	}
 	return NULL;
 }
-
-int resolve_mount_spec(char **fsname)
+int FAST_FUNC resolve_mount_spec(char **fsname)
 {
 	char *tmp = *fsname;
 
-	if (is_prefixed_with(*fsname, "UUID="))
-		tmp = get_devname_from_uuid(*fsname + 5);
-	else if (is_prefixed_with(*fsname, "LABEL="))
-		tmp = get_devname_from_label(*fsname + 6);
+	if (is_prefixed_with(tmp, "UUID="))
+		tmp = get_devname_from_uuid(tmp + 5);
+	else if (is_prefixed_with(tmp, "LABEL="))
+		tmp = get_devname_from_label(tmp + 6);
 
 	if (tmp == *fsname)
 		return 0; /* no UUID= or LABEL= prefix found */

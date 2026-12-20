@@ -204,6 +204,13 @@ config FEATURE_INSTALLER
 	busybox at runtime to create hard links or symlinks for all the
 	applets that are compiled into busybox.
 
+config FEATURE_VERSION
+	bool "Support --version"
+	default y
+	depends on BUSYBOX
+	help
+	Enable 'busybox --version' support.
+
 config INSTALL_NO_USR
 	bool "Don't use /usr"
 	default n
@@ -383,7 +390,6 @@ config STATIC
 config PIE
 	bool "Build position independent executable"
 	default n
-	depends on !STATIC
 	help
 	Hardened code option. PIE binaries are loaded at a different
 	address at each invocation. This has some overhead,
