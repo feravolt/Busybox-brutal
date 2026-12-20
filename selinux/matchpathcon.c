@@ -8,7 +8,7 @@
 //config:config MATCHPATHCON
 //config:	bool "matchpathcon (6.1 kb)"
 //config:	default n
-//config:	depends on SELINUX
+//config:	depends on SELINUX || ANDROID_TOYBOX
 //config:	help
 //config:	Enable support to get default security context of the
 //config:	specified path from the file contexts configuration.

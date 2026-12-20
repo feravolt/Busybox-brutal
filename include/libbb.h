@@ -83,7 +83,7 @@
  * of struct sysinfo (only in some toolchanins), which breaks build.
  * Include sys/sysinfo.h only in those files which need it.
  */
-#if ENABLE_SELINUX
+#if ENABLE_SELINUX || ENABLE_ANDROID_TOYBOX
 # include <selinux/selinux.h>
 # include <selinux/context.h>
 #endif

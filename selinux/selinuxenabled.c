@@ -9,7 +9,7 @@
 //config:config SELINUXENABLED
 //config:	bool "selinuxenabled (321 bytes)"
 //config:	default n
-//config:	depends on SELINUX
+//config:	depends on SELINUX || ANDROID_TOYBOX
 //config:	help
 //config:	Enable support for this command to be used within shell scripts
 //config:	to determine if selinux is enabled.

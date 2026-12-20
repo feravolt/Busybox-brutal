@@ -720,7 +720,7 @@ debug_kallsyms: .tmp_map$(last_kallsyms)
 endif # ifdef CONFIG_KALLSYMS
 
 # busybox image - including updated kernel symbols
-busybox_unstripped: $(busybox-all) FORCE
+busybox_unstripped: $(busybox-all) $(if $(CONFIG_ANDROID_TOYBOX),libbrutaltoys.a) FORCE
 	$(call if_changed_rule,busybox__)
 	$(Q)rm -f .old_version
 

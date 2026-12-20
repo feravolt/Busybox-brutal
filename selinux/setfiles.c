@@ -6,7 +6,7 @@
 //config:config SETFILES
 //config:	bool "setfiles (13 kb)"
 //config:	default n
-//config:	depends on SELINUX
+//config:	depends on SELINUX || ANDROID_TOYBOX
 //config:	help
 //config:	Enable support to modify to relabel files.
 //config:	Notice: If you built libselinux with -D_FILE_OFFSET_BITS=64,

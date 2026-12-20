@@ -10,7 +10,7 @@
 //config:config SESTATUS
 //config:	bool "sestatus (12 kb)"
 //config:	default n
-//config:	depends on SELINUX
+//config:	depends on SELINUX || ANDROID_TOYBOX
 //config:	help
 //config:	Displays the status of SELinux.
 

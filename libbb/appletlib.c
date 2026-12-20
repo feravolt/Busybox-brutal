@@ -151,6 +151,13 @@ void FAST_FUNC bb_show_usage(void)
 
 	if (ap < 0 || usage_string == NULL)
 		xfunc_die();
+#  if ENABLE_ANDROID_TOYBOX
+	if (applet_main[ap] == android_toybox_main) {
+		char *args[] = { (char *)"help", (char *)applet_name, NULL };
+		applet_name = args[0];
+		exit(android_toybox_main(2, args));
+	}
+#  endif
 	while (ap) {
 		while (*p++) continue;
 		ap--;

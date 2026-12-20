@@ -121,7 +121,7 @@ lib-y += xreadlink.o
 lib-y += xrealloc_vector.o
 lib-y += mntent_r.o
 
-lib-$(CONFIG_MOUNT) += match_fstype.o
+lib-$(CONFIG_MOUNT) += match_fstype.o match_fsopts.o
 lib-$(CONFIG_UMOUNT) += match_fstype.o
 lib-$(CONFIG_UMOUNT) += match_fsopts.o
 

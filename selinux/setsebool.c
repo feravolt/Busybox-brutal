@@ -10,7 +10,7 @@
 //config:config SETSEBOOL
 //config:	bool "setsebool (1.7 kb)"
 //config:	default n
-//config:	depends on SELINUX
+//config:	depends on SELINUX || ANDROID_TOYBOX
 //config:	help
 //config:	Enable support for change boolean.
 //config:	semanage and -P option is not supported yet.

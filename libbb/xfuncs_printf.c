@@ -594,7 +594,7 @@ int FAST_FUNC lstat_mode(const char *file_name)
 //	return fstat(fd, &stat_buf) == 0 && S_ISREG(stat_buf.st_mode);
 //}
 
-#if ENABLE_SELINUX
+#if ENABLE_SELINUX || ENABLE_ANDROID_TOYBOX
 // selinux_or_die() - die if SELinux is disabled.
 void FAST_FUNC selinux_or_die(void)
 {

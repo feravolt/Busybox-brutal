@@ -18,6 +18,7 @@ mkdir -p "$out" dist
 args=(O="$out" ARCH="$arch" CC="$target-clang" AR=llvm-ar NM=llvm-nm
       STRIP=llvm-strip OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump)
 make "${args[@]}" "fera_${1}_defconfig"
+python3 scripts/android/build-toybox.py "$target" "$out"
 make "${args[@]}" -k -j"${JOBS:-$(nproc)}" busybox
 install -m 755 "$out/busybox" "dist/$name"
 file "dist/$name"
