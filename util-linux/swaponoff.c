@@ -75,13 +75,7 @@
 #include "libbb.h"
 #include "common_bufsiz.h"
 #include <mntent.h>
-#if defined(__ANDROID__) && __ANDROID_API__ < 26
-/* Provided by libbb/mntent_r.c on older Android. */
-extern char *hasmntopt(const struct mntent *, const char *);
-#endif
-#ifndef __BIONIC__
-# include <sys/swap.h>
-#endif
+#include <sys/swap.h>
 
 #if ENABLE_FEATURE_SWAPONOFF_LABEL
 # include "volume_id.h"

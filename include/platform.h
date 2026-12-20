@@ -557,9 +557,6 @@ typedef unsigned smalluint;
 # else
    /* ANDROID >= 21 has standard dprintf */
 # endif
-# if __ANDROID_API__ > 18
-#  undef HAVE_ISSETUGID
-# endif
 # if __ANDROID_API__ < 21
 #  undef HAVE_TTYNAME_R
 #  undef HAVE_GETLINE
@@ -570,7 +567,9 @@ typedef unsigned smalluint;
 #  undef HAVE_WAIT3
 # endif
 # undef HAVE_MEMPCPY
-# undef HAVE_STRCHRNUL
+# if __ANDROID_API__ < 24
+#  undef HAVE_STRCHRNUL
+# endif
 # undef HAVE_STRVERSCMP
 # undef HAVE_UNLOCKED_LINE_OPS
 # undef HAVE_NET_ETHERNET_H
@@ -658,10 +657,6 @@ extern int vasprintf(char **string_ptr, const char *format, va_list p) FAST_FUNC
 # include <stdio.h> /* for FILE */
 # include <sys/types.h> /* size_t */
 extern ssize_t getline(char **lineptr, size_t *n, FILE *stream) FAST_FUNC;
-#endif
-
-#ifndef HAVE_ISSETUGID
-extern int issetugid(void) FAST_FUNC;
 #endif
 
 #endif

@@ -346,7 +346,7 @@
 //applet:IF_SH_IS_HUSH(  APPLET_ODDNAME(sh,   hush, BB_DIR_BIN, BB_SUID_DROP, hush))
 //applet:IF_BASH_IS_HUSH(APPLET_ODDNAME(bash, hush, BB_DIR_BIN, BB_SUID_DROP, hush))
 
-//kbuild:lib-$(CONFIG_SHELL_HUSH) += hush.o match.o shell_common.o glob.o sigisemptyset.o
+//kbuild:lib-$(CONFIG_SHELL_HUSH) += hush.o match.o shell_common.o
 //kbuild:lib-$(CONFIG_HUSH_RANDOM_SUPPORT) += random.o
 
 /* -i (interactive) is also accepted,
@@ -364,7 +364,19 @@
     )
 # include <malloc.h>   /* for malloc_trim */
 #endif
-#include "glob.h"
+#include <glob.h>
+#if defined(__ANDROID__) && ENABLE_STATIC && __ANDROID_API__ < 28
+int glob(const char *, int, int (*)(const char *, int), glob_t *);
+void globfree(glob_t *);
+#endif
+#ifdef __ANDROID__
+/* Bionic has no sigisemptyset(). */
+static int sigisemptyset(const sigset_t *set)
+{
+	static const sigset_t empty;
+	return memcmp(set, &empty, sizeof(*set)) == 0;
+}
+#endif
 /* #include <dmalloc.h> */
 #if ENABLE_HUSH_CASE
 # include <fnmatch.h>

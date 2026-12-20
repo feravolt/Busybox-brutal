@@ -71,6 +71,9 @@
 #ifdef HAVE_MNTENT_H
 # include <mntent.h>
 #endif
+#ifdef __ANDROID__
+# include "android_compat.h"
+#endif
 #ifdef HAVE_SYS_STATFS_H
 # include <sys/statfs.h>
 #endif
