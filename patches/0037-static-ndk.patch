@@ -1,12 +1,19 @@
 diff --git a/scripts/android/static-ndk.h b/scripts/android/static-ndk.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..18ae706b9a70c207e9f7533e7f4eeee06ede5e26
+index 0000000000000000000000000000000000000000..d9abeedc07b2e9430db86ba028434436c472acbf
 --- /dev/null
 +++ b/scripts/android/static-ndk.h
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,32 @@
 +/* The static NDK sysroot includes libc symbols hidden by older API levels. */
 +#include <sys/cdefs.h>
 +#undef __ANDROID_NDK__
++#if __ANDROID_API__ < 24
++#include <grp.h>
++__BEGIN_DECLS
++int getgrnam_r(const char *, struct group *, char *, size_t, struct group **);
++int getgrgid_r(gid_t, struct group *, char *, size_t, struct group **);
++__END_DECLS
++#endif
 +#if __ANDROID_API__ < 29
 +#include <stddef.h>
 +__BEGIN_DECLS
