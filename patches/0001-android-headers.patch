@@ -1,9 +1,9 @@
 diff --git a/include/android_compat.h b/include/android_compat.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..5a8c286c4cb685523264bcdb27747314547aacb5
+index 0000000000000000000000000000000000000000..88f98a88f584b5eeadc3cd148d91bb9f0bfb487f
 --- /dev/null
 +++ b/include/android_compat.h
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,54 @@
 +/* Android compatibility for the static NDK builds. Licensed under GPLv2. */
 +#ifndef BB_ANDROID_COMPAT_H
 +#define BB_ANDROID_COMPAT_H
@@ -19,6 +19,8 @@ index 0000000000000000000000000000000000000000..5a8c286c4cb685523264bcdb27747314
 +# if __ANDROID_API__ < 24
 +char *strchrnul(const char *, int);
 +int lockf(int, int, off_t) __RENAME_IF_FILE_OFFSET64(lockf64);
++struct rlimit;
++int prlimit(pid_t, int, const struct rlimit *, struct rlimit *);
 +struct timex;
 +int adjtimex(struct timex *);
 +struct ifaddrs;
