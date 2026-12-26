@@ -22,7 +22,7 @@
 //config:	help
 //config:	With this option passwd will refuse new passwords which are "weak".
 
-//applet:/* Needs to be run by root or be suid root - needs to change /etc/{passwd,shadow}: */
+/* Needs to be run by root or be suid root - needs to change /etc/{passwd,shadow}: */
 //applet:IF_PASSWD(APPLET(passwd, BB_DIR_USR_BIN, BB_SUID_REQUIRE))
 
 //kbuild:lib-$(CONFIG_PASSWD) += passwd.o
@@ -54,8 +54,8 @@ static char* new_password(const struct passwd *pw, uid_t myuid, const char *algo
 		orig = bb_ask_noecho_stdin("Old password: "); /* returns malloced str */
 		if (!orig)
 			goto err_ret;
-		encrypted = pw_encrypt(orig, pw->pw_passwd, 1); /* returns malloced str */
-		if (strcmp(encrypted, pw->pw_passwd) != 0) {
+		encrypted = pw_encrypt_or_null(orig, pw->pw_passwd, 1); /* returns malloced str */
+		if (!encrypted || strcmp(encrypted, pw->pw_passwd) != 0) {
 			syslog(LOG_WARNING, "incorrect password for %s", pw->pw_name);
 			pause_after_failed_login();
 			puts("Incorrect password");

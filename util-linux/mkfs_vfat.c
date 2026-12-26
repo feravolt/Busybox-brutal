@@ -134,8 +134,6 @@
 #define BAD_FAT32       0x0FFFFFF7
 #define EOF_FAT32       0x0FFFFFF8
 
-#define ATTR_VOLUME     8
-
 #define SECTOR_SIZE     512
 
 #define SECTORS_PER_BLOCK	(BLOCK_SIZE / SECTOR_SIZE)
@@ -164,20 +162,19 @@
 // ...(cluster #2)...
 // sector R+fat_size*2+clust_size: cluster #3
 // ...(the rest is filled by clusters till the end)...
-struct msdos_dir_entry {
-	char     name[11];       // 000 name and extension
-	uint8_t  attr;           // 00b attribute bits
-	uint8_t  lcase;          // 00c case for base and extension
-	uint8_t  ctime_cs;       // 00d creation time, centiseconds (0-199)
-	uint16_t ctime;          // 00e creation time
-	uint16_t cdate;          // 010 creation date
-	uint16_t adate;          // 012 last access date
-	uint16_t starthi;        // 014 high 16 bits of cluster in FAT32
-	uint16_t time;           // 016 time
-	uint16_t date;           // 018 date
-	uint16_t start;          // 01a first cluster
-	uint32_t size;           // 01c file size in bytes
-} PACKED;
+#define ATTR_RO         0x01
+#define ATTR_HIDDEN     0x02
+#define ATTR_SYSTEM     0x04
+#define ATTR_VOLUME     0x08
+#define ATTR_DIR        0x10
+#define ATTR_ARCHIVE    0x20
+#define ATTR_unused1    0x40
+#define ATTR_unused2    0x80
+#define ATTR_MASK       0x3f
+// combination with special meaning:
+#define ATTR_LONG_NAME  0x0f
+// special value for name[0]:
+#define ENTRY_FREE      0xe5
 
 // Example of boot sector's beginning:
 //0000  eb 58 90 4d 53 57 49 4e  34 2e 31 00 02 08 26 00  |...MSWIN4.1...&.|
@@ -211,7 +208,7 @@ struct msdos_boot_sector {
 	char     m_fs_type[8];            // 036 typically "FATnn" (exists if ext_boot_sign=0x29)
 	uint8_t  m_boot_code[0x1fe - 0x3e];//03e
 #define BOOT_SIGN 0xAA55
-	uint16_t m_boot_sign;             // 1fe
+	uint16_t m_boot_sign;             // 1fe 55,aa here means "bootable". Offset is the same even for sectors > 512 bytes
 } PACKED;
 struct msdos_boot_sector32 {
 	// We use strcpy to fill both, and gcc-4.4.x complains if they are separate
@@ -245,7 +242,7 @@ struct msdos_boot_sector32 {
 	char     m_fat32_volume_label[11];// 047 volume label (exists if ext_boot_sign=0x29)
 	char     m_fat32_fs_type[8];      // 052 typically "FATnn" (exists if ext_boot_sign=0x29)
 	uint8_t  m_boot_code[0x1fe - 0x5a];//05a
-	uint16_t m_boot_sign;             // 1fe
+	uint16_t m_boot_sign;             // 1fe 55,aa here means "bootable". Offset is the same even for sectors > 512 bytes
 } PACKED;
 
 #define FAT_FSINFO_SIG1 0x41615252
@@ -262,7 +259,7 @@ struct fat32_fsinfo {
 } PACKED;
 
 struct bug_check {
-	char BUG1[sizeof(struct msdos_dir_entry    ) == 0x20 ? 1 : -1];
+	char BUG1[sizeof(struct vfat_dir_entry     ) == 0x20 ? 1 : -1];
 	char BUG2[sizeof(struct msdos_boot_sector  ) == 0x200 ? 1 : -1];
 	char BUG3[sizeof(struct msdos_boot_sector32) == 0x200 ? 1 : -1];
 	char BUG4[sizeof(struct fat32_fsinfo       ) == 0x200 ? 1 : -1];
@@ -760,9 +757,9 @@ int mkfs_vfat_main(int argc UNUSED_PARAM, char **argv)
 				rootdir_ent_cnt = 512;
 		}
 		// Round up rootdir_ent_cnt so that rootdir fills its last sector
-		while ((rootdir_ent_cnt * sizeof(struct msdos_dir_entry)) & (bytes_per_sect-1))
+		while ((rootdir_ent_cnt * sizeof(struct vfat_dir_entry)) & (bytes_per_sect-1))
 			rootdir_ent_cnt++;
-		rootdir_size_sct = (rootdir_ent_cnt * sizeof(struct msdos_dir_entry)) / bytes_per_sect;
+		rootdir_size_sct = (rootdir_ent_cnt * sizeof(struct vfat_dir_entry)) / bytes_per_sect;
 	} else {
  make_fat32:
 		dbg("trying FAT32");
@@ -975,7 +972,7 @@ int mkfs_vfat_main(int argc UNUSED_PARAM, char **argv)
 	// when explicitly requested using -n option.
 	if (arg_volume_label != bb_NO_NAME_11) {
 		// create dir entry for volume label
-		struct msdos_dir_entry *de;
+		struct vfat_dir_entry *de;
 #if 0
 		struct tm tm_time;
 		uint16_t t, d;
@@ -1653,10 +1650,10 @@ int mkfs_exfat_main(int argc UNUSED_PARAM, char **argv)
 	if (opts & EXOPT_L) {
 		label_len = strlen(arg_label);
 		if (label_len > 15)
-			bb_error_msg_and_die("volume label '%s' is too long (max 15 chars)", arg_label);
+			bb_error_msg_and_die("label '%s' is too long", arg_label);
 		for (i = 0; i < label_len; i++) {
 			if (arg_label[i] & 0x80)
-				bb_error_msg_and_die("volume label '%s' is not ASCII (not supported)", arg_label);
+				bb_error_msg_and_die("label '%s' is not ASCII", arg_label);
 		}
 	}
 	if (opts & EXOPT_U)

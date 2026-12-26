@@ -204,24 +204,7 @@ int FAST_FUNC find_applet_by_name(const char *name)
 	int j;
 	const char *p;
 
-/* The commented-out word-at-a-time code is ~40% faster, but +160 bytes.
- * "Faster" here saves ~0.5 microsecond of real time - not worth it.
- */
-#if 0 /*BB_UNALIGNED_MEMACCESS_OK && BB_LITTLE_ENDIAN*/
-	uint32_t n32;
-
-	/* Handle all names < 2 chars long early */
-	if (name[0] == '\0')
-		return -1; /* "" is not a valid applet name */
-	if (name[1] == '\0') {
-		if (!ENABLE_TEST)
-			return -1; /* 1-char name is not valid */
-		if (name[0] != ']')
-			return -1; /* 1-char name which isn't "[" is not valid */
-		/* applet "[" is always applet #0: */
-		return 0;
-	}
-#endif
+	if (NUM_APPLETS == 0) return -1;
 
 	p = applet_names;
 #if KNOWN_APPNAME_OFFSETS <= 0
@@ -329,9 +312,8 @@ static struct suid_config_t {
 	struct bb_uidgid_t m_ugid;
 	int m_applet;
 	mode_t m_mode;
-} *suid_config;
-
-static bool suid_cfg_readable;
+} *parsed_sconfig;
+# define EMPTY_SCONFIG ((void*)(intptr_t)-1)
 
 /* libbb candidate */
 static char *get_trimmed_slice(char *s, char *e)
@@ -377,7 +359,6 @@ static void parse_config_file(void)
 		return;
 	}
 
-	suid_cfg_readable = 1;
 	sct_head = NULL;
 	section = lc = 0;
 
@@ -392,7 +373,9 @@ static void parse_config_file(void)
 			//	goto pe_label;
 			//}
 			fclose(f);
-			suid_config = sct_head;	/* Success, so set the pointer. */
+			parsed_sconfig = sct_head; /* Success, so set the pointer. */
+			if (!sct_head)
+				parsed_sconfig = EMPTY_SCONFIG;
 			return;
 		}
 
@@ -407,7 +390,7 @@ static void parse_config_file(void)
 		 * worth adding code to deal with such an unlikely situation, and
 		 * we do err on the side of caution.  Besides, the line would be
 		 * too long if it did end with a newline. */
-		if (!strchr(s, '\n') && !feof(f)) {
+		if (!strchr(s, '\n')) {
 			errmsg = "line too long";
 			goto pe_label;
 		}
@@ -581,20 +564,23 @@ static void check_suid(int applet_no)
 
 	if (ruid == 0) /* set by parse_config_file() */
 		return; /* run by root - no need to check more */
-	rgid = getgid();
 
 #  if ENABLE_FEATURE_SUID_CONFIG
-	if (suid_cfg_readable) {
+	if (parsed_sconfig) { /* config file exists? */
 		uid_t uid;
 		struct suid_config_t *sct;
 		mode_t m;
 
-		for (sct = suid_config; sct; sct = sct->m_next) {
-			if (sct->m_applet == applet_no)
-				goto found;
+		if (parsed_sconfig != EMPTY_SCONFIG) {
+			for (sct = parsed_sconfig; sct; sct = sct->m_next) {
+				if (sct->m_applet == applet_no)
+					goto found;
+			}
 		}
-		goto check_need_suid;
+		goto use_builtin_suid_rule;
  found:
+		rgid = getgid();
+
 		/* Is this user allowed to run this applet? */
 		m = sct->m_mode;
 		if (sct->m_ugid.uid == ruid)
@@ -603,6 +589,7 @@ static void check_suid(int applet_no)
 		else if ((sct->m_ugid.gid == rgid) || ingroup(ruid, sct->m_ugid.gid))
 			/* same group / in group */
 			m >>= 3;
+
 		if (!(m & S_IXOTH)) /* is x bit not set? */
 			bb_simple_error_msg_and_die("you have no permission to run this applet");
 
@@ -615,7 +602,7 @@ static void check_suid(int applet_no)
 		if (sct->m_mode & S_ISGID)
 			rgid = sct->m_ugid.gid;
 		/* else: we will set egid = rgid, thus dropping sgid effect */
-		if (setresgid(-1, rgid, rgid))
+		if (setresgid(rgid, rgid, rgid))
 			bb_simple_perror_msg_and_die("setresgid");
 
 		/* Are we directed to change uid
@@ -625,22 +612,23 @@ static void check_suid(int applet_no)
 		if (sct->m_mode & S_ISUID)
 			uid = sct->m_ugid.uid;
 		/* else: we will set euid = ruid, thus dropping suid effect */
-		if (setresuid(-1, uid, uid))
+		if (setresuid(uid, uid, uid))
 			bb_simple_perror_msg_and_die("setresuid");
 
 		goto ret;
 	}
+	// else: config does not exist: use built-in APPLET_SUID(applet) values
 #   if !ENABLE_FEATURE_SUID_CONFIG_QUIET
-	{
+	{	// Configured to complain if /etc/busybox.conf missing
 		static bool onetime = 0;
-
 		if (!onetime) {
 			onetime = 1;
-			bb_simple_error_msg("using fallback suid method");
+			bb_simple_error_msg("using built-in suid rule");
 		}
 	}
 #   endif
- check_need_suid:
+
+ use_builtin_suid_rule:
 #  endif
 	if (APPLET_SUID(applet_no) == BB_SUID_REQUIRE) {
 		/* Real uid is not 0. If euid isn't 0 too, suid bit
@@ -661,13 +649,16 @@ static void check_suid(int applet_no)
 		 * since no uids are mapped, calls to setgid/setuid
 		 * fail (even though they would do nothing).
 		 */
+		rgid = getgid();
 		setgid(rgid);
 		setuid(ruid);
 	}
-#  if ENABLE_FEATURE_SUID_CONFIG
  ret: ;
-	llist_free((llist_t*)suid_config, NULL);
-#  endif
+	// WRONG: run_applet_no_and_exit -> shell -> run_noexec_applet_and_exit ->
+	// -> run_applet_no_and_exit: the second run_applet...() must still have
+	// the config to use!
+	//if (parsed_sconfig != EMPTY_SCONFIG)
+	//	llist_free((llist_t*)parsed_sconfig, NULL);
 }
 # else
 #  define check_suid(x) ((void)0)
@@ -696,10 +687,13 @@ static void install_links(const char *busybox, int use_symbolic_links,
 	 * busybox.h::bb_install_loc_t, or else... */
 	int (*lf)(const char *, const char *);
 	char *fpc;
-	const char *appname = applet_names;
+	const char *appname;
 	unsigned i;
 	int rc;
 
+	if (NUM_APPLETS == 0) return;
+
+	appname = applet_names;
 	lf = link;
 	if (use_symbolic_links)
 		lf = symlink;
@@ -836,6 +830,8 @@ int busybox_main(int argc UNUSED_PARAM, char **argv)
 			"\n"
 			"Currently defined functions:\n"
 		);
+		if (NUM_APPLETS == 0) return 0;
+
 		col = 0;
 		/* prevent last comma to be in the very last pos */
 		output_width--;
@@ -874,32 +870,34 @@ int busybox_main(int argc UNUSED_PARAM, char **argv)
 #  endif
 
 	if (is_prefixed_with(argv[1], "--list")) {
-		unsigned i = 0;
-		const char *a = applet_names;
+		if (NUM_APPLETS != 0) {
+			IF_FEATURE_INSTALLER(unsigned i = 0;)
+			const char *a = applet_names;
 #  if ENABLE_FEATURE_FAST_APPLET_LOOKUP
-		/* --list is also used during module installation. Emit the
-		 * packed names with one write instead of two per applet. */
-		if (!argv[1][6]) {
-			size_t len = sizeof(applet_names) - 1;
-			char *list = xmemdup(a, len);
-			for (i = 0; i < len; i++)
-				if (!list[i])
-					list[i] = '\n';
-			full_write(STDOUT_FILENO, list, len);
-			free(list);
-			return 0;
-		}
+			/* The module installer needs plain names. Emit the packed
+			 * table with one write instead of two per applet. */
+			if (!argv[1][6]) {
+				size_t j, len = sizeof(applet_names) - 1;
+				char *list = xmemdup(a, len);
+				for (j = 0; j < len; j++)
+					if (!list[j])
+						list[j] = '\n';
+				full_write(STDOUT_FILENO, list, len);
+				free(list);
+				return 0;
+			}
 #  endif
-		while (*a) {
+			while (*a) {
 #  if ENABLE_FEATURE_INSTALLER
-			if (argv[1][6]) /* --list-full? */
-				full_write1_str(install_dir[APPLET_INSTALL_LOC(i)] + 1);
+				if (argv[1][6]) /* --list-full? */
+					full_write1_str(install_dir[APPLET_INSTALL_LOC(i)] + 1);
 #  endif
-			full_write1_str(a);
-			full_write1_str("\n");
-			i++;
-			while (*a++ != '\0')
-				continue;
+				full_write1_str(a);
+				full_write1_str("\n");
+				IF_FEATURE_INSTALLER(i++;)
+				while (*a++ != '\0')
+					continue;
+			}
 		}
 		return 0;
 	}
@@ -1009,8 +1007,7 @@ void FAST_FUNC run_applet_no_and_exit(int applet_no, const char *name, char **ar
 
 	show_usage_if_dash_dash_help(applet_no, argv);
 
-	if (ENABLE_FEATURE_SUID)
-		check_suid(applet_no);
+	check_suid(applet_no);
 
 	argc = string_array_len(argv);
 	xfunc_error_retval = applet_main[applet_no](argc, argv);
@@ -1132,6 +1129,9 @@ int main(int argc UNUSED_PARAM, char **argv)
 	}
 	/* applet_names in this case is just "applet\0\0" */
 	lbb_prepare(applet_names IF_FEATURE_INDIVIDUAL(, argv));
+	// We assume in single-applet build each individual file can be set
+	// to correct suid bits individually, the config parsing is not done
+	//parse_config_file();
 # if ENABLE_BUILD_LIBBUSYBOX
 	return SINGLE_APPLET_MAIN(string_array_len(argv), argv);
 # else
@@ -1169,8 +1169,11 @@ int main(int argc UNUSED_PARAM, char **argv)
 			 * the case when started from e.g. #!/bin/ash script.
 			 * (not limited to shells - #!/bin/awk scripts also exist)
 			 */
-			if (re_execed_comm())
+			if (re_execed // known to be re-execed, skip prctl()
+			 || re_execed_comm() // use prctl(PR_GET_NAME) and make sure it's "exe"
+			) {
 				set_task_comm(applet_name);
+			}
 		}
 	}
 

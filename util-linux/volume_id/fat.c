@@ -42,15 +42,9 @@
 // from 0xF..F8 to 0xF..FF are "no next cluster in this chain".
 // FAT32 ignores upper 4 bits of 32-bit cluster number.
 
-#define FAT_ATTR_VOLUME_ID		0x08
-#define FAT_ATTR_DIR			0x10
-#define FAT_ATTR_LONG_NAME		0x0f
-#define FAT_ATTR_MASK			0x3f
-#define FAT_ENTRY_FREE			0xe5
-
 struct vfat_super_block {
 	uint8_t		boot_jump[3];
-	uint8_t		sysid[8];            /* 003 name - can be used to special case partition manager volumes */
+	uint8_t		system_id[8];        /* 003 name - can be used to special case partition manager volumes */
 	uint16_t	sector_size;         /* 00b bytes per logical sector */
 	uint8_t		cluster_size_sct;    /* 00d sectors/cluster */
 	uint16_t	reserved_sct;        /* 00e reserved sectors (sector offset of 1st FAT relative to volume start) */
@@ -72,7 +66,7 @@ struct vfat_super_block {
 			uint8_t		volume_label[11];       /* 02b volume label (exists if ext_boot_sign=0x29) */
 			uint8_t		fs_type[8];             /* 036 typically "FATnn" (exists if ext_boot_sign=0x29) */
 			uint8_t		boot_code[0x1fe - 0x3e];/* 03e */
-			uint16_t	boot_sign;
+			uint16_t	boot_sign;              /* 1fe 55,aa here means "bootable". Offset is the same even for sectors > 512 bytes */
 		} PACKED fat;
 		struct fat32_super_block {
 			uint32_t	fat_size_sct32;         /* 024 sectors/FAT */
@@ -95,62 +89,34 @@ struct vfat_super_block {
 // instead. In this case, the OEM label at sector offset 0x003 may be retrieved
 // as new-style file system type instead."
 			uint8_t		boot_code[0x1fe - 0x5a];/* 05a */
-			uint16_t	boot_sign;
+			uint16_t	boot_sign;              /* 1fe 55,aa here means "bootable". Offset is the same even for sectors > 512 bytes */
 		} PACKED fat32;
 	} PACKED type;
 } PACKED;
 
-struct vfat_dir_entry {
-	uint8_t		name[11];
-	uint8_t		attr;
-	uint16_t	time_creat;
-	uint16_t	date_creat;
-	uint16_t	time_acc;
-	uint16_t	date_acc;
-	uint16_t	cluster_high;
-	uint16_t	time_write;
-	uint16_t	date_write;
-	uint16_t	cluster_low;
-	uint32_t	size;
-} PACKED;
+#define FAT_ATTR_RO		0x01
+#define FAT_ATTR_HIDDEN		0x02
+#define FAT_ATTR_SYSTEM		0x04
+#define FAT_ATTR_VOLUME_ID	0x08
+#define FAT_ATTR_DIR		0x10
+#define FAT_ATTR_ARCHIVE	0x20
+#define FAT_ATTR_unused1	0x40
+#define FAT_ATTR_unused2	0x80
+#define FAT_ATTR_MASK		0x3f
+// combination with special meaning:
+#define FAT_ATTR_LONG_NAME	0x0f
+// special value for name[0]:
+#define FAT_ENTRY_FREE		0xe5
 
-static uint8_t *get_attr_volume_id(struct vfat_dir_entry *dir, int count)
-{
-	for (;--count >= 0; dir++) {
-		/* end marker */
-		if (dir->name[0] == 0x00) {
-			dbg("end of dir");
-			break;
-		}
-
-		/* empty entry */
-		if (dir->name[0] == FAT_ENTRY_FREE)
-			continue;
-
-		/* long name */
-		if ((dir->attr & FAT_ATTR_MASK) == FAT_ATTR_LONG_NAME)
-			continue;
-
-		if ((dir->attr & (FAT_ATTR_VOLUME_ID | FAT_ATTR_DIR)) == FAT_ATTR_VOLUME_ID) {
-			/* labels do not have file data */
-			if (dir->cluster_high != 0 || dir->cluster_low != 0)
-				continue;
-
-			dbg("found ATTR_VOLUME_ID id in root dir");
-			return dir->name;
-		}
-
-		dbg("skip dir entry");
-	}
-
-	return NULL;
-}
+struct bug_check {
+	char BUG1[sizeof(struct vfat_dir_entry  ) == 0x20 ? 1 : -1];
+	char BUG2[sizeof(struct vfat_super_block) == 0x200 ? 1 : -1];
+};
 
 int FAST_FUNC volume_id_probe_vfat(struct volume_id *id /*,uint64_t fat_partition_off*/)
 {
 #define fat_partition_off ((uint64_t)0)
 	struct vfat_super_block *vs;
-	struct vfat_dir_entry *dir;
 	unsigned sector_size;     /* 16 bits really, but wider type works better */
 	unsigned rootdir_entries; /* 16 bits really, but wider type works better */
 	uint32_t rootdir_size_sct;
@@ -176,7 +142,7 @@ int FAST_FUNC volume_id_probe_vfat(struct volume_id *id /*,uint64_t fat_partitio
 	/* believe only that it is FAT, don't trust the version -
 	 * the cluster count will tell us
 	 */
-	if (memcmp(vs->sysid, "NTFS", 4) == 0)
+	if (memcmp(vs->system_id, "NTFS", 4) == 0)
 		return -1;
 	if (memcmp(vs->type.fat32.fs_type, "MSWIN", 5) == 0)
 		goto valid;
@@ -235,7 +201,7 @@ int FAST_FUNC volume_id_probe_vfat(struct volume_id *id /*,uint64_t fat_partitio
 	// 512-byte sector contains 0x200/4=0x80 32-bit elements.
 	// 0x10000000/0x80=0x00200000 sectors.
 	// A real FAT32 filesystem should not have more than that sectors per FAT.
-	if (fat_size_sct == 0 || fat_size_sct > 0x002000000)
+	if (fat_size_sct == 0 || fat_size_sct > 0x00200000)
 		return -1;
 	dbg("fat_size_sct 0x%x", fat_size_sct);
 
@@ -299,7 +265,7 @@ int FAST_FUNC volume_id_probe_vfat(struct volume_id *id /*,uint64_t fat_partitio
 	if (buf == NULL)
 		goto ret;
 
-	label = get_attr_volume_id((struct vfat_dir_entry*) buf, rootdir_entries);
+	label = (void*)find_label_in_vfat_dir(buf, rootdir_entries);
 	goto ret;
 
  fat32:
@@ -352,11 +318,10 @@ int FAST_FUNC volume_id_probe_vfat(struct volume_id *id /*,uint64_t fat_partitio
 		if (buf == NULL)
 			goto ret;
 
-		dir = (struct vfat_dir_entry*) buf;
 		count = buf_size / sizeof(struct vfat_dir_entry);
 		dbg("expected entries 0x%x", count);
 
-		label = get_attr_volume_id(dir, count);
+		label = (void*)find_label_in_vfat_dir(buf, count);
 		if (label)
 			break;
 

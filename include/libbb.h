@@ -687,11 +687,31 @@ int sigblockall(sigset_t *set) FAST_FUNC;
 extern smallint bb_got_signal;
 void record_signo(int signo); /* not FAST_FUNC! */
 
-
 void xsetgid(gid_t gid) FAST_FUNC;
 void xsetuid(uid_t uid) FAST_FUNC;
 void xsetegid(gid_t egid) FAST_FUNC;
 void xseteuid(uid_t euid) FAST_FUNC;
+
+#ifdef __linux__
+// Let's skip the "setxid broadcasting" thing in libc,
+// which executes these on every thread (with horrifying code
+// and many extra syscalls)
+int FAST_FUNC bb_setuid(uid_t id);
+int FAST_FUNC bb_setgid(gid_t id);
+int FAST_FUNC bb_seteuid(uid_t id);
+int FAST_FUNC bb_setegid(gid_t id);
+int FAST_FUNC bb_setresuid(uid_t ruid, uid_t euid, uid_t suid);
+int FAST_FUNC bb_setresgid(gid_t rgid, gid_t egid, gid_t sgid);
+int FAST_FUNC bb_setrlimit(int resource, const struct rlimit *rlim);
+#define setuid(id)             bb_setuid(id)
+#define setgid(id)             bb_setgid(id)
+#define seteuid(id)            bb_seteuid(id)
+#define setegid(id)            bb_setegid(id)
+#define setresuid(id1,id2,id3) bb_setresuid(id1,id2,id3)
+#define setresgid(id1,id2,id3) bb_setresgid(id1,id2,id3)
+#define setrlimit(res, rlim)   bb_setrlimit(res, rlim)
+#endif
+
 int chdir_or_warn(const char *path) FAST_FUNC;
 void xchdir(const char *path) FAST_FUNC;
 void xfchdir(int fd) FAST_FUNC;
@@ -731,6 +751,24 @@ uoff_t FAST_FUNC get_volume_size_in_bytes(int fd,
 		const char *override,
 		unsigned override_units,
 		unsigned minsize_extend);
+int FAST_FUNC good_blocksize_512(unsigned blksz);
+int FAST_FUNC good_blocksize_512_to_4k(unsigned blksz);
+
+struct vfat_dir_entry {
+	char     name[11]; // 000 name and extension
+	uint8_t  attr;     // 00b attribute bits
+	uint8_t  lcase;    // 00c WinNT+ lowercase bits: 3:basename 4:extension (names are stored in uppercase, bits indicate how to convert)
+	uint8_t  ctime_cs; // 00d creation time, centiseconds (0-199)
+	uint16_t ctime;    // 00e creation time
+	uint16_t cdate;    // 010 creation date
+	uint16_t adate;    // 012 last access date
+	uint16_t starthi;  // 014 high 16 bits of cluster in FAT32
+	uint16_t time;     // 016 time
+	uint16_t date;     // 018 date
+	uint16_t start;    // 01a first cluster
+	uint32_t size;     // 01c file size in bytes
+} PACKED;
+char* FAST_FUNC find_label_in_vfat_dir(void *d, int count);
 
 void xpipe(int *filedes) FAST_FUNC;
 /* In this form code with pipes is much more readable */
@@ -738,14 +776,12 @@ struct fd_pair { int rd; int wr; };
 #define piped_pair(pair)  pipe(&((pair).rd))
 #define xpiped_pair(pair) xpipe(&((pair).rd))
 
-
 int parse_datestr(const char *date_str, struct tm *ptm) FAST_FUNC;
 time_t validate_tm_time(const char *date_str, struct tm *ptm) FAST_FUNC;
 char *strftime_HHMMSS(char *buf, unsigned len, time_t *tp) FAST_FUNC;
 char *strftime_YYYYMMDDHHMMSS(char *buf, unsigned len, time_t *tp) FAST_FUNC;
 void xgettimeofday(struct timeval *tv) FAST_FUNC;
 void xsettimeofday(const struct timeval *tv) FAST_FUNC;
-
 
 /* Generic I/O loop */
 struct connection;
@@ -1569,7 +1605,11 @@ void run_applet_no_and_exit(int a, const char *name, char **argv) NORETURN FAST_
 #endif
 void show_usage_if_dash_dash_help(int applet_no, char **argv) FAST_FUNC;
 #if defined(__linux__)
+# if ENABLE_FEATURE_SH_STANDALONE || ENABLE_FEATURE_PREFER_APPLETS
 int re_execed_comm(void) FAST_FUNC;
+# else
+#  define re_execed_comm() 0
+# endif
 void set_task_comm(const char *comm) FAST_FUNC;
 #else
 # define re_execed_comm() 0
@@ -2083,8 +2123,12 @@ int ask_and_check_password(const struct passwd *pw) FAST_FUNC;
 /* Returns a malloced string */
 #if !ENABLE_USE_BB_CRYPT
 #define pw_encrypt(clear, salt, cleanup) pw_encrypt(clear, salt)
+#define pw_encrypt_or_null(clear, salt, cleanup) pw_encrypt_or_null(clear, salt)
 #endif
+/* Dies if it can't hash: only for making new hashes */
 extern char *pw_encrypt(const char *clear, const char *salt, int cleanup) FAST_FUNC;
+/* For checking a password, where a failure must count as a wrong one */
+extern char *pw_encrypt_or_null(const char *clear, const char *salt, int cleanup) FAST_FUNC;
 extern int obscure(const char *old, const char *newval, const struct passwd *pwdp) FAST_FUNC;
 /*
  * rnd is additional random input. New one is returned.

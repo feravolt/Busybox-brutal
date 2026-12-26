@@ -12,12 +12,12 @@ total_failed=0
 # Option -e will make testcase stop on the first failed command.
 run_applet_testcase()
 {
-	applet="$1"
-	testcase="$2"
-
-	status=0
-	uc_applet=$(echo "$applet" | tr a-z A-Z)
-	testname="$testcase"
+	local applet="$1"
+	local testcase="$2"
+	# this varname collides with one in run_oldstyle_applet_tests, "local" is a must
+	local status=0
+	local uc_applet=$(echo "$applet" | tr a-z A-Z)
+	local testname="$testcase"
 
 	testname="${testname##*/}" # take basename
 	if grep "^# CONFIG_$uc_applet is not set$" "$bindir/.config" >/dev/null; then
@@ -65,6 +65,7 @@ run_oldstyle_applet_tests()
 	local status=0
 
 	for testcase in "$tsdir/$applet"/*; do
+		test -x "$testcase" || continue
 		# switch on basename of $testcase
 		case "${testcase##*/}" in
 			.*)     continue ;;    # .svn, .git etc
@@ -81,8 +82,6 @@ run_oldstyle_applet_tests()
 	done
 	return $status
 }
-
-
 
 lcwd=$(pwd)
 [ x"$tsdir" != x"" ] || tsdir="$lcwd"
