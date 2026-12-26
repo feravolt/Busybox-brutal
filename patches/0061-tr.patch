@@ -1,5 +1,5 @@
 diff --git a/coreutils/tr.c b/coreutils/tr.c
-index 6e8ae3e18c9b85283e9edcd0f1f0a09b77f2bf56..cb11fa7bb17e8087b50acc17147f011884f1ba23 100644
+index df74b3e59572a9c8e97cf11cff25fe7d07ce68dc..277b9468c2481b200e27fb884ff3ef147318fd67 100644
 --- a/coreutils/tr.c
 +++ b/coreutils/tr.c
 @@ -69,6 +69,9 @@ enum {
@@ -21,7 +21,7 @@ index 6e8ae3e18c9b85283e9edcd0f1f0a09b77f2bf56..cb11fa7bb17e8087b50acc17147f0118
  	unsigned i; /* can't be unsigned char: must be able to hold 256 */
  	unsigned char ac;
  
-@@ -280,8 +283,8 @@ int tr_main(int argc UNUSED_PARAM, char **argv)
+@@ -281,8 +284,8 @@ int tr_main(int argc UNUSED_PARAM, char **argv)
  	size_t in_index, out_index;
  	unsigned last = UCHAR_MAX + 1; /* not equal to any char */
  	unsigned char coded, c;
@@ -32,7 +32,7 @@ index 6e8ae3e18c9b85283e9edcd0f1f0a09b77f2bf56..cb11fa7bb17e8087b50acc17147f0118
  	int str2_length;
  	int str1_length;
  	char *vector = xzalloc(ASCII * 3);
-@@ -322,37 +325,50 @@ int tr_main(int argc UNUSED_PARAM, char **argv)
+@@ -323,37 +326,50 @@ int tr_main(int argc UNUSED_PARAM, char **argv)
  	for (i = 0; i < str2_length; i++)
  		outvec[(unsigned char)(str2[i])] = TRUE;
  

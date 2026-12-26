@@ -1,5 +1,5 @@
 diff --git a/include/libbb.h b/include/libbb.h
-index afbf98b57cb73a24dd39d226c4ee13195d7f9c81..495f1037ab3bbf910b69bb3178791605315998bb 100644
+index 98c217f1caf9a0bbb58a86e2ffef161cb054b891..930d69ed939ec9bad71517f8ec0ced70ebb0600c 100644
 --- a/include/libbb.h
 +++ b/include/libbb.h
 @@ -71,6 +71,9 @@
@@ -51,7 +51,7 @@ index afbf98b57cb73a24dd39d226c4ee13195d7f9c81..495f1037ab3bbf910b69bb3178791605
  #  if defined _PATH_UTMP && !defined _PATH_UTMPX
  #   define _PATH_UTMPX _PATH_UTMP
  #  endif
-@@ -1273,6 +1292,18 @@ extern char *xmalloc_fgetline_str(FILE *file, const char *terminating_string) FA
+@@ -1309,6 +1328,18 @@ extern char *xmalloc_fgetline_str(FILE *file, const char *terminating_string) FA
  extern char *xmalloc_fgets(FILE *file) FAST_FUNC RETURNS_MALLOC;
  /* Chops off '\n' from the end, unlike fgets: */
  extern char *xmalloc_fgetline(FILE *file) FAST_FUNC RETURNS_MALLOC;
@@ -70,7 +70,7 @@ index afbf98b57cb73a24dd39d226c4ee13195d7f9c81..495f1037ab3bbf910b69bb3178791605
  /* Same, but doesn't try to conserve space (may have some slack after the end) */
  /* extern char *xmalloc_fgetline_fast(FILE *file) FAST_FUNC RETURNS_MALLOC; */
  
-@@ -2669,12 +2700,12 @@ void XZALLOC_CONST_PTR(const void *pptr, size_t size) FAST_FUNC;
+@@ -2713,12 +2744,12 @@ void XZALLOC_CONST_PTR(const void *pptr, size_t size) FAST_FUNC;
   * use bb_default_login_shell and following defines.
   * If you change LIBBB_DEFAULT_LOGIN_SHELL,
   * don't forget to change increment constant. */

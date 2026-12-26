@@ -1,5 +1,5 @@
 diff --git a/console-tools/loadfont.c b/console-tools/loadfont.c
-index cec5e19cdc7833a9277ace592de7599dd866359e..19d1d1331c170ba88216fd2d6e1cf97af4c8d762 100644
+index fb759e632764a3f8192865e77de6837a11563060..3c2c52d4132056e6ab809da280e05f7539fb45b5 100644
 --- a/console-tools/loadfont.c
 +++ b/console-tools/loadfont.c
 @@ -56,7 +56,7 @@

@@ -12,10 +12,10 @@ index f8fcdadf9fa0e46b41feae16869a853a4031e849..50062953a40034c9ba98a8b947eaf394
  INSERT
  
 diff --git a/libbb/xfuncs_printf.c b/libbb/xfuncs_printf.c
-index d2597e2e40f390b9244f3fee498145945d14c001..e4d6dc120f49b36d5c74077230a0b36b01e77586 100644
+index 8cd60419ad94112ab8814c4ebfa9a39f8421d9bd..c835d07fdb3e349af3b56c94ac50920068161755 100644
 --- a/libbb/xfuncs_printf.c
 +++ b/libbb/xfuncs_printf.c
-@@ -594,7 +594,7 @@ int FAST_FUNC lstat_mode(const char *file_name)
+@@ -699,7 +699,7 @@ int FAST_FUNC lstat_mode(const char *file_name)
  //	return fstat(fd, &stat_buf) == 0 && S_ISREG(stat_buf.st_mode);
  //}
  

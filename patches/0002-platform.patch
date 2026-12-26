@@ -1,5 +1,5 @@
 diff --git a/include/platform.h b/include/platform.h
-index 5662a4e810a6a1e021bb900fbea809d46373f0d3..b8f4e76a3eda299c98edfffbea720418c6aaac58 100644
+index 5662a4e810a6a1e021bb900fbea809d46373f0d3..0d5c87cf86297e8cd0c6976d5bff402e984340e8 100644
 --- a/include/platform.h
 +++ b/include/platform.h
 @@ -124,7 +124,7 @@
@@ -16,7 +16,7 @@ index 5662a4e810a6a1e021bb900fbea809d46373f0d3..b8f4e76a3eda299c98edfffbea720418
  # endif
  # undef HAVE_MEMPCPY
 -# undef HAVE_STRCHRNUL
-+# if __ANDROID_API__ < 24
++# if __ANDROID_API__ < 24 && !defined(CONFIG_STATIC)
 +#  undef HAVE_STRCHRNUL
 +# endif
  # undef HAVE_STRVERSCMP

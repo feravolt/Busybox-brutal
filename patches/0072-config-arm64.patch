@@ -1,12 +1,12 @@
 diff --git a/configs/fera_arm8_defconfig b/configs/fera_arm8_defconfig
 new file mode 100644
-index 0000000000000000000000000000000000000000..2a3b02c783a0e94e98174b1f59701a3991e76c83
+index 0000000000000000000000000000000000000000..1ef66f082fe93b25fd192eec1c3510677970de44
 --- /dev/null
 +++ b/configs/fera_arm8_defconfig
-@@ -0,0 +1,1253 @@
+@@ -0,0 +1,1252 @@
 +#
 +# Automatically generated make config: don't edit
-+# Busybox version: 1.39.0.1.brutal-feravolt
++# Busybox version: 1.39.0.5.brutal-feravolt
 +#
 +CONFIG_HAVE_DOT_CONFIG=y
 +
@@ -999,7 +999,6 @@ index 0000000000000000000000000000000000000000..2a3b02c783a0e94e98174b1f59701a39
 +CONFIG_TCPSVD=y
 +CONFIG_UDPSVD=y
 +CONFIG_TELNET=y
-+CONFIG_FEATURE_TELNET_TTYPE=y
 +CONFIG_FEATURE_TELNET_AUTOLOGIN=y
 +CONFIG_FEATURE_TELNET_WIDTH=y
 +CONFIG_TELNETD=y

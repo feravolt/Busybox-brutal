@@ -1,9 +1,9 @@
 diff --git a/scripts/check-android.sh b/scripts/check-android.sh
 new file mode 100755
-index 0000000000000000000000000000000000000000..02e0ff0764df8841bee015f448b9bd5d5f1360ce
+index 0000000000000000000000000000000000000000..6100278fbc5e6af035621b17d9483faeb864005d
 --- /dev/null
 +++ b/scripts/check-android.sh
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,121 @@
 +#!/usr/bin/env bash
 +# Run static Android binaries under Linux qemu-user. No Android root required.
 +set -euo pipefail
@@ -14,6 +14,7 @@ index 0000000000000000000000000000000000000000..02e0ff0764df8841bee015f448b9bd5d
 +    local -a bb=("qemu-$emulator" "$PWD/dist/$file")
 +    chmod +x "dist/$file"
 +    "${bb[@]}" --list > "dist/$file.applets"
++    "${bb[@]}" --list-full | sed 's|.*/||' | diff -u "dist/$file.applets" -
 +    # All former commands, the remaining BusyBox applets and the device
 +    # Toybox table. Sorting the actual list without -u also catches duplicates.
 +    export LC_ALL=C
@@ -71,6 +72,7 @@ index 0000000000000000000000000000000000000000..02e0ff0764df8841bee015f448b9bd5d
 +    printf 'ab\n' | "${bb[@]}" sed 's/\(.\)/<&\1>/g' | grep -Fx '<aa><bb>'
 +    printf '%065537d' 0 | "${bb[@]}" tr -s 0 | cmp - <(printf 0)
 +    printf 'CAZ\0' | "${bb[@]}" tr A-Z a-z | cmp - <(printf 'caz\0')
++    printf 'ab-cd_ef\n' | "${bb[@]}" tr '\-_' '+/' | grep -Fx 'ab+cd/ef'
 +    printf 'abcde' | "${bb[@]}" base64 -w 3 | diff - <(printf 'YWJ\njZG\nU=\n')
 +    printf 'foo' | "${bb[@]}" base32 -w 0 | cmp - <(printf 'MZXW6===')
 +    printf 'one two three\n' | "${bb[@]}" fmt -w 8 | diff - <(printf 'one two\nthree\n')

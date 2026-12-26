@@ -64,7 +64,7 @@ index 66ef7e4ac349d0006015d1b39c8021b6e5a3ce86..a451ada97eaf6b88fd602fba89145b74
  	}
  
 diff --git a/libbb/appletlib.c b/libbb/appletlib.c
-index 34b74c3dfdbcec59372b9c2f5a56ae8e55f923eb..69ac5b6f0494969007043cbe95461b709612fdc0 100644
+index 99a5705dcbca188923898a1aa384bfdd5a94495c..dc01dd9e8a6f747a32dacfe31dc2c0f82ce93d43 100644
 --- a/libbb/appletlib.c
 +++ b/libbb/appletlib.c
 @@ -151,6 +151,13 @@ void FAST_FUNC bb_show_usage(void)
@@ -103,7 +103,7 @@ index 34b74c3dfdbcec59372b9c2f5a56ae8e55f923eb..69ac5b6f0494969007043cbe95461b70
  	unsigned i;
  	int j;
  	const char *p;
-@@ -239,6 +261,7 @@ int FAST_FUNC find_applet_by_name(const char *name)
+@@ -222,6 +244,7 @@ int FAST_FUNC find_applet_by_name(const char *name)
  		i++;
  	}
  	return -1;
@@ -111,24 +111,24 @@ index 34b74c3dfdbcec59372b9c2f5a56ae8e55f923eb..69ac5b6f0494969007043cbe95461b70
  }
  
  
-@@ -853,6 +876,20 @@ int busybox_main(int argc UNUSED_PARAM, char **argv)
- 	if (is_prefixed_with(argv[1], "--list")) {
- 		unsigned i = 0;
- 		const char *a = applet_names;
+@@ -850,6 +873,20 @@ int busybox_main(int argc UNUSED_PARAM, char **argv)
+ 		if (NUM_APPLETS != 0) {
+ 			IF_FEATURE_INSTALLER(unsigned i = 0;)
+ 			const char *a = applet_names;
 +#  if ENABLE_FEATURE_FAST_APPLET_LOOKUP
-+		/* --list is also used during module installation. Emit the
-+		 * packed names with one write instead of two per applet. */
-+		if (!argv[1][6]) {
-+			size_t len = sizeof(applet_names) - 1;
-+			char *list = xmemdup(a, len);
-+			for (i = 0; i < len; i++)
-+				if (!list[i])
-+					list[i] = '\n';
-+			full_write(STDOUT_FILENO, list, len);
-+			free(list);
-+			return 0;
-+		}
++			/* The module installer needs plain names. Emit the packed
++			 * table with one write instead of two per applet. */
++			if (!argv[1][6]) {
++				size_t j, len = sizeof(applet_names) - 1;
++				char *list = xmemdup(a, len);
++				for (j = 0; j < len; j++)
++					if (!list[j])
++						list[j] = '\n';
++				full_write(STDOUT_FILENO, list, len);
++				free(list);
++				return 0;
++			}
 +#  endif
- 		while (*a) {
+ 			while (*a) {
  #  if ENABLE_FEATURE_INSTALLER
- 			if (argv[1][6]) /* --list-full? */
+ 				if (argv[1][6]) /* --list-full? */

@@ -1,5 +1,5 @@
 diff --git a/libbb/pw_encrypt.c b/libbb/pw_encrypt.c
-index 7f51aa0174476019c5835fc2db8d12c0da5b3d68..cb11a7654631ec85a52a47c77161ced1839cad12 100644
+index a7b33822056a21298532f4046de27d2c5b05f66e..8f94314f060f7b8770410adbc57dd234837b1f8c 100644
 --- a/libbb/pw_encrypt.c
 +++ b/libbb/pw_encrypt.c
 @@ -7,7 +7,7 @@
