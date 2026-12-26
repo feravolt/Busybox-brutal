@@ -13,6 +13,8 @@ int pivot_root(const char *, const char *);
 # if __ANDROID_API__ < 24
 char *strchrnul(const char *, int);
 int lockf(int, int, off_t) __RENAME_IF_FILE_OFFSET64(lockf64);
+struct rlimit;
+int prlimit(pid_t, int, const struct rlimit *, struct rlimit *);
 struct timex;
 int adjtimex(struct timex *);
 struct ifaddrs;

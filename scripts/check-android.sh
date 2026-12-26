@@ -14,6 +14,7 @@ check_abi() {
     export LC_ALL=C
     diff -u <(sort -u scripts/android/{busybox,toybox}.list) <(sort "dist/$file.applets")
     "${bb[@]}" ash -c 'test "$((7 * 6))" = 42'
+    "${bb[@]}" ash -c 'ulimit -c 0 && test "$(ulimit -c)" = 0'
     "${bb[@]}" hush -c 'test -n "busybox"'
     "${bb[@]}" --help halt | grep -Fx 'Usage: halt [-d DELAY] [-nf]'
     for tool in sha1sum sha224sum sha256sum; do
