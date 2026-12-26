@@ -1,6 +1,13 @@
 /* The static NDK sysroot includes libc symbols hidden by older API levels. */
 #include <sys/cdefs.h>
 #undef __ANDROID_NDK__
+#if __ANDROID_API__ < 24
+#include <grp.h>
+__BEGIN_DECLS
+int getgrnam_r(const char *, struct group *, char *, size_t, struct group **);
+int getgrgid_r(gid_t, struct group *, char *, size_t, struct group **);
+__END_DECLS
+#endif
 #if __ANDROID_API__ < 29
 #include <stddef.h>
 __BEGIN_DECLS
