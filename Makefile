@@ -1,7 +1,7 @@
 VERSION = 1
 PATCHLEVEL = 39
 SUBLEVEL = 0
-EXTRAVERSION = .4.brutal-feravolt
+EXTRAVERSION = .5.brutal-feravolt
 NAME = Brutal Busybox
 
 # *DOCUMENTATION*

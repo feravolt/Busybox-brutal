@@ -8,6 +8,7 @@ check_abi() {
     local -a bb=("qemu-$emulator" "$PWD/dist/$file")
     chmod +x "dist/$file"
     "${bb[@]}" --list > "dist/$file.applets"
+    "${bb[@]}" --list-full | sed 's|.*/||' | diff -u "dist/$file.applets" -
     # All former commands, the remaining BusyBox applets and the device
     # Toybox table. Sorting the actual list without -u also catches duplicates.
     export LC_ALL=C
@@ -65,6 +66,7 @@ check_abi() {
     printf 'ab\n' | "${bb[@]}" sed 's/\(.\)/<&\1>/g' | grep -Fx '<aa><bb>'
     printf '%065537d' 0 | "${bb[@]}" tr -s 0 | cmp - <(printf 0)
     printf 'CAZ\0' | "${bb[@]}" tr A-Z a-z | cmp - <(printf 'caz\0')
+    printf 'ab-cd_ef\n' | "${bb[@]}" tr '\-_' '+/' | grep -Fx 'ab+cd/ef'
     printf 'abcde' | "${bb[@]}" base64 -w 3 | diff - <(printf 'YWJ\njZG\nU=\n')
     printf 'foo' | "${bb[@]}" base32 -w 0 | cmp - <(printf 'MZXW6===')
     printf 'one two three\n' | "${bb[@]}" fmt -w 8 | diff - <(printf 'one two\nthree\n')

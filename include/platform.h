@@ -567,7 +567,7 @@ typedef unsigned smalluint;
 #  undef HAVE_WAIT3
 # endif
 # undef HAVE_MEMPCPY
-# if __ANDROID_API__ < 24
+# if __ANDROID_API__ < 24 && !defined(CONFIG_STATIC)
 #  undef HAVE_STRCHRNUL
 # endif
 # undef HAVE_STRVERSCMP

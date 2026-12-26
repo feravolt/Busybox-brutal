@@ -11,6 +11,7 @@ int pivot_root(const char *, const char *);
  * Never rely on this for dynamic binaries. */
 #if ENABLE_STATIC
 # if __ANDROID_API__ < 24
+char *strchrnul(const char *, int);
 struct timex;
 int adjtimex(struct timex *);
 struct ifaddrs;

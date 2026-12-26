@@ -1,6 +1,6 @@
 #
 # Automatically generated make config: don't edit
-# Busybox version: 1.39.0.1.brutal-feravolt
+# Busybox version: 1.39.0.5.brutal-feravolt
 #
 CONFIG_HAVE_DOT_CONFIG=y
 
@@ -993,7 +993,6 @@ CONFIG_TC=y
 CONFIG_TCPSVD=y
 CONFIG_UDPSVD=y
 CONFIG_TELNET=y
-CONFIG_FEATURE_TELNET_TTYPE=y
 CONFIG_FEATURE_TELNET_AUTOLOGIN=y
 CONFIG_FEATURE_TELNET_WIDTH=y
 CONFIG_TELNETD=y
