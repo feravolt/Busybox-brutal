@@ -1,17 +1,19 @@
 Brutal Busybox for Android
 ==========================
 
-Версия 1.39.0.5
+Версия 1.39.0.6
 ---------------
 
 Сборки для Magisk и KernelSU Next
 https://github.com/feravolt/Busybox-brutal/actions/workflows/android.yml
 
-В 1.39.0.5 вошли 38 коммитов официального BusyBox до a0ac84f2f.
-Среди изменений — исправления awk, tr, httpd, telnet, vlock и работы с FAT.
-Для ARMv7 и x86 вернули Android 6.0 (API 23). У ARM64 и x86-64 осталась
-цель Android 17 (API 37). Установщик выбирает нужный бинарник из общего
-ZIP и сохраняет системные ссылки su и toybox.
+В 1.39.0.6 исправлен запуск на ядрах без MADV_WIPEONFORK. Установщик
+больше не создаёт ссылки с именами : и [[, из-за которых в KernelSU
+могли не монтироваться модули. Обе команды остались в BusyBox.
+
+Влили 16 коммитов официального BusyBox до a4de0a6aa. Включена поддержка
+HTTPS в uhttpd. Обновлены awk, wget, chattr и udhcpd. Цели ARMv7 и x86 —
+Android 6.0 (API 23), ARM64 и x86-64 — Android 17 (API 37).
 
 • 469 команд. Все 400 имён из модуля 1.38.0.1 от 07.01.2025 сохранены.
   Добавлено 69 имён. Шесть команд SELinux взяты из AOSP Toybox.
@@ -63,14 +65,14 @@ https://4pda.to/forum/index.php?showtopic=915158&st=100#entry95475185
 Download and install
 --------------------
 
-For v1.39.0.5, download Brutal_busybox_v1.39.0.5_feravolt_multiarch.zip
+For v1.39.0.6, download Brutal_busybox_v1.39.0.6_feravolt_multiarch.zip
 from a successful master run in GitHub Actions.
 https://github.com/feravolt/Busybox-brutal/actions/workflows/android.yml
 
 Install the multiarch ZIP in Magisk or KernelSU Next and reboot.
 System mounting must be enabled in the manager.
 
-The previous v1.39.0.4 release used API 24 on ARMv7 and x86.
+The older v1.39.0.4 release used API 24 on ARMv7 and x86.
 https://github.com/feravolt/Busybox-brutal/releases/tag/v1.39.0.4
 
 The installer chooses a static binary from the primary device ABI.
@@ -88,8 +90,30 @@ API 37 in the Android ELF note on all four architectures.
 
 The module installs to /system/xbin when present. On systems with only
 /system/bin, it skips links that would replace existing commands. The
-installer always skips su and toybox links to preserve the root manager
-and system dispatcher. Invoke any included command with busybox NAME.
+installer skips su and toybox to preserve the root manager and system
+dispatcher. It also skips the : and [[ links for KernelSU mount
+compatibility. Both applets still work through the dispatcher. For example,
+
+    busybox :
+    busybox '[[' 2 -gt 1 ']]'
+
+Older kernels
+-------------
+
+The static NDK r30 libc can abort before main when madvise rejects
+MADV_WIPEONFORK. The module routes arc4random and arc4random_buf through
+Bionic getentropy in chunks of up to 256 bytes. No random state is cached
+across fork. Failure to obtain entropy still aborts the process.
+
+To reproduce the reported kernel response on a compatible Linux CPU,
+install libseccomp-dev and run the following as an ordinary user with a
+native module binary named busybox. The launcher only changes the result
+of MADV_WIPEONFORK for the child process. Other kernel behavior and module
+mounts still require device testing.
+
+    mkdir -p build
+    cc scripts/android/without-wipeonfork.c -lseccomp -o build/old-kernel
+    build/old-kernel /path/to/busybox --list
 
 Commands
 --------
@@ -183,7 +207,7 @@ Android patches
 ---------------
 
 The tree already includes the Android changes on top of BusyBox master
-at https://git.busybox.net/busybox/ (a0ac84f2f). See patches/series for
+at https://git.busybox.net/busybox/ (a4de0a6aa). See patches/series for
 the ordered patches and patches/README.md for the old patch numbers.
 To verify the full series and review the source delta in a full clone, run
 
