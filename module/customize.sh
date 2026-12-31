@@ -33,7 +33,9 @@ set_perm "$bb" 0 0 0755
 applets=$("$bb" --list) || abort "! Cannot run $binary"
 [ -n "$applets" ] || abort "! Empty applet list"
 while IFS= read -r applet; do
-    case "$applet" in ''|busybox|su|toybox|*/*|.|..) continue ;; esac
+    # These shell builtins work through BusyBox. Their link names can
+    # prevent KernelSU from mounting the module overlay.
+    case "$applet" in ''|busybox|su|toybox|:|'[['|*/*|.|..) continue ;; esac
     if [ "$dest" = /system/bin ] && { [ -e "$dest/$applet" ] || [ -L "$dest/$applet" ]; }; then
         continue
     fi

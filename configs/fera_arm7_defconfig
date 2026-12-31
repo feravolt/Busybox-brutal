@@ -1,6 +1,6 @@
 #
 # Automatically generated make config: don't edit
-# Busybox version: 1.39.0.5.brutal-feravolt
+# Busybox version: 1.39.0.6.brutal-feravolt
 #
 CONFIG_HAVE_DOT_CONFIG=y
 
@@ -1017,6 +1017,7 @@ CONFIG_TUNCTL=y
 CONFIG_FEATURE_TUNCTL_UG=y
 CONFIG_VCONFIG=y
 CONFIG_UHTTPD=y
+CONFIG_FEATURE_UHTTPD_HTTPS=y
 CONFIG_WGET=y
 CONFIG_FEATURE_WGET_LONG_OPTIONS=y
 CONFIG_FEATURE_WGET_STATUSBAR=y

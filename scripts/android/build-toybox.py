@@ -106,6 +106,7 @@ def build(target, directory):
         for name in commands.split():
             add(toy / "toys" / folder / (name + ".c"), toyflags, toys)
     add(HERE / "log.c", [], objects)
+    add(HERE / "arc4random.c", [], objects)
 
     sel_flags = ["-D" + opt for opt in """
         ANDROID DISABLE_SETRANS NO_MEDIA_BACKEND NO_X_BACKEND NO_DB_BACKEND USE_PCRE2

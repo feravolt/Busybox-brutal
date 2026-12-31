@@ -180,6 +180,10 @@ ifeq ($(CONFIG_ANDROID_TOYBOX),y)
 CPPFLAGS += -I$(srctree)/build/android-src/selinux/libselinux/include
 LDFLAGS += -L$(objtree)
 LDLIBS += brutaltoys
+ifeq ($(CONFIG_STATIC),y)
+# Keep static Bionic's early startup usable on kernels without MADV_WIPEONFORK.
+LDFLAGS += -Wl,--wrap=arc4random_buf,--wrap=arc4random
+endif
 endif
 
 ifeq ($(CONFIG_SELINUX),y)

@@ -21,6 +21,13 @@ check_abi() {
         printf abc | "${bb[@]}" "$tool" | diff - <(printf abc | "$tool")
     done
     "${bb[@]}" :
+    "${bb[@]}" '[[' 2 -gt 1 ']]'
+    "${bb[@]}" awk 'BEGIN { s="\0"; s="\00"; s="\000"; print "parsed" }' | grep -Fx parsed
+    "${bb[@]}" --help uhttpd | grep -F -- '-s [IP:]PORT'
+    if grep -aFq 'arc4random data MADV_WIPEONFORK failed' "dist/$file"; then
+        echo "NDK r30 arc4random still requires MADV_WIPEONFORK in $file" >&2
+        exit 1
+    fi
     # Both success and failure of simple integer comparisons matter in loops.
     for tool in ash hush; do
         "${bb[@]}" "$tool" -c 'i=0; while [ "$i" -lt 75 ]; do i=$((i+1)); done; test "$i" -eq 75'
@@ -111,8 +118,10 @@ sys.stdout.buffer.write(struct.pack("<h2xi", 1, ord("3")).ljust(size, b"\0"))' "
         }
         source module/customize.sh
         test "$(readlink "$MODPATH/system/bin/sha256sum")" = busybox
-        test ! -L "$MODPATH/system/bin/su"
-        test ! -L "$MODPATH/system/bin/toybox"
+        test "$(readlink "$MODPATH/system/bin/[")" = busybox
+        for skipped in su toybox : '[['; do
+            test ! -L "$MODPATH/system/bin/$skipped"
+        done
         test ! -d "$MODPATH/system/xbin"
     )
 }
