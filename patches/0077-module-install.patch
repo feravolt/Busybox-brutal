@@ -1,9 +1,9 @@
 diff --git a/module/customize.sh b/module/customize.sh
 new file mode 100755
-index 0000000000000000000000000000000000000000..1310f6059473068093af9676234a2da774cc038a
+index 0000000000000000000000000000000000000000..128f10578afeb9b340c01deee5ae0a790d0e6dea
 --- /dev/null
 +++ b/module/customize.sh
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,46 @@
 +#!/system/bin/sh
 +# Sourced by the Magisk / KernelSU Next module installer.
 +[ -n "$MODPATH" ] && [ -f "$MODPATH/module.prop" ] || abort "! Missing module directory"
@@ -39,7 +39,9 @@ index 0000000000000000000000000000000000000000..1310f6059473068093af9676234a2da7
 +applets=$("$bb" --list) || abort "! Cannot run $binary"
 +[ -n "$applets" ] || abort "! Empty applet list"
 +while IFS= read -r applet; do
-+    case "$applet" in ''|busybox|su|toybox|*/*|.|..) continue ;; esac
++    # These shell builtins work through BusyBox. Their link names can
++    # prevent KernelSU from mounting the module overlay.
++    case "$applet" in ''|busybox|su|toybox|:|'[['|*/*|.|..) continue ;; esac
 +    if [ "$dest" = /system/bin ] && { [ -e "$dest/$applet" ] || [ -L "$dest/$applet" ]; }; then
 +        continue
 +    fi

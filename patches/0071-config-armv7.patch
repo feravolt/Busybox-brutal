@@ -1,12 +1,12 @@
 diff --git a/configs/fera_arm7_defconfig b/configs/fera_arm7_defconfig
 new file mode 100644
-index 0000000000000000000000000000000000000000..ee4bc3d42c7b3413004115ba32c39bbf41bbd517
+index 0000000000000000000000000000000000000000..7aa43c378d01b8b3522512516898eee4ad065636
 --- /dev/null
 +++ b/configs/fera_arm7_defconfig
-@@ -0,0 +1,1252 @@
+@@ -0,0 +1,1253 @@
 +#
 +# Automatically generated make config: don't edit
-+# Busybox version: 1.39.0.5.brutal-feravolt
++# Busybox version: 1.39.0.6.brutal-feravolt
 +#
 +CONFIG_HAVE_DOT_CONFIG=y
 +
@@ -1023,6 +1023,7 @@ index 0000000000000000000000000000000000000000..ee4bc3d42c7b3413004115ba32c39bbf
 +CONFIG_FEATURE_TUNCTL_UG=y
 +CONFIG_VCONFIG=y
 +CONFIG_UHTTPD=y
++CONFIG_FEATURE_UHTTPD_HTTPS=y
 +CONFIG_WGET=y
 +CONFIG_FEATURE_WGET_LONG_OPTIONS=y
 +CONFIG_FEATURE_WGET_STATUSBAR=y

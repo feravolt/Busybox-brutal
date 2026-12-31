@@ -1,5 +1,5 @@
 diff --git a/Makefile.flags b/Makefile.flags
-index c17d10eb87883bc8df6293e2c18c7f4dd2d1c05d..75ef435cb2a90b1d1fe884098d7808c0444a1592 100644
+index c17d10eb87883bc8df6293e2c18c7f4dd2d1c05d..051ad760558b180f7d3146a22d7fb8ed6374704d 100644
 --- a/Makefile.flags
 +++ b/Makefile.flags
 @@ -50,28 +50,17 @@ endif
@@ -64,7 +64,7 @@ index c17d10eb87883bc8df6293e2c18c7f4dd2d1c05d..75ef435cb2a90b1d1fe884098d7808c0
  ifeq ($(CRYPT_AVAILABLE),y)
  LDLIBS += crypt
  endif
-@@ -187,6 +176,12 @@ ifeq ($(CONFIG_PAM),y)
+@@ -187,6 +176,16 @@ ifeq ($(CONFIG_PAM),y)
  LDLIBS += pam pam_misc
  endif
  
@@ -72,12 +72,16 @@ index c17d10eb87883bc8df6293e2c18c7f4dd2d1c05d..75ef435cb2a90b1d1fe884098d7808c0
 +CPPFLAGS += -I$(srctree)/build/android-src/selinux/libselinux/include
 +LDFLAGS += -L$(objtree)
 +LDLIBS += brutaltoys
++ifeq ($(CONFIG_STATIC),y)
++# Keep static Bionic's early startup usable on kernels without MADV_WIPEONFORK.
++LDFLAGS += -Wl,--wrap=arc4random_buf,--wrap=arc4random
++endif
 +endif
 +
  ifeq ($(CONFIG_SELINUX),y)
  SELINUX_PC_MODULES = libselinux libsepol
  $(eval $(call pkg_check_modules,SELINUX,$(SELINUX_PC_MODULES)))
-@@ -195,6 +190,7 @@ LDLIBS += $(if $(SELINUX_LIBS),$(SELINUX_LIBS:-l%=%),$(SELINUX_PC_MODULES:lib%=%
+@@ -195,6 +194,7 @@ LDLIBS += $(if $(SELINUX_LIBS),$(SELINUX_LIBS:-l%=%),$(SELINUX_PC_MODULES:lib%=%
  endif
  
  ifeq ($(CONFIG_FEATURE_NSLOOKUP_BIG),y)
@@ -85,7 +89,7 @@ index c17d10eb87883bc8df6293e2c18c7f4dd2d1c05d..75ef435cb2a90b1d1fe884098d7808c0
  ifneq (,$(findstring linux,$(shell $(CC) $(CFLAGS) -dumpmachine)))
  LDLIBS += resolv
  endif
-@@ -202,6 +198,7 @@ ifneq (,$(findstring gnu,$(shell $(CC) $(CFLAGS) -dumpmachine)))
+@@ -202,6 +202,7 @@ ifneq (,$(findstring gnu,$(shell $(CC) $(CFLAGS) -dumpmachine)))
  LDLIBS += resolv
  endif
  endif

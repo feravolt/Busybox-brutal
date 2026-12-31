@@ -1,8 +1,8 @@
 diff --git a/editors/awk.c b/editors/awk.c
-index 8e2983862b3509a648b9fa84211a0d1f99004509..4fbb1134436923915432d0690fd108be4a29234f 100644
+index a77bf5a4db884932537ed2375adc51a8f2c82098..7b70b7a6e4dce4421ae2433aa6ec17102700b97c 100644
 --- a/editors/awk.c
 +++ b/editors/awk.c
-@@ -2400,7 +2400,7 @@ static int awk_getline(rstream *rsm, var *v)
+@@ -2413,7 +2413,7 @@ static int awk_getline(rstream *rsm, var *v)
  	char *b;
  	regmatch_t pmatch[1];
  	int p, pp;
@@ -11,7 +11,7 @@ index 8e2983862b3509a648b9fa84211a0d1f99004509..4fbb1134436923915432d0690fd108be
  	char *m, *s;
  
  	debug_printf_eval("entered %s()\n", __func__);
-@@ -2408,10 +2408,19 @@ static int awk_getline(rstream *rsm, var *v)
+@@ -2421,10 +2421,19 @@ static int awk_getline(rstream *rsm, var *v)
  	/* we're using our own buffer since we need access to accumulating
  	 * characters
  	 */
@@ -34,7 +34,7 @@ index 8e2983862b3509a648b9fa84211a0d1f99004509..4fbb1134436923915432d0690fd108be
  	p = rsm->pos;
  	rp = 0;
  	pp = 0;
-@@ -2432,10 +2441,10 @@ static int awk_getline(rstream *rsm, var *v)
+@@ -2445,10 +2454,10 @@ static int awk_getline(rstream *rsm, var *v)
  						break;
  				}
  			} else if (c != '\0') {
@@ -49,7 +49,7 @@ index 8e2983862b3509a648b9fa84211a0d1f99004509..4fbb1134436923915432d0690fd108be
  					so = eo = s-b;
  					eo++;
  					break;
-@@ -2462,7 +2471,7 @@ static int awk_getline(rstream *rsm, var *v)
+@@ -2475,7 +2484,7 @@ static int awk_getline(rstream *rsm, var *v)
  
  		b = m = qrealloc(m, p+128, &rsm->size);
  		pp = p;

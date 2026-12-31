@@ -1,5 +1,5 @@
 diff --git a/include/platform.h b/include/platform.h
-index 5662a4e810a6a1e021bb900fbea809d46373f0d3..0d5c87cf86297e8cd0c6976d5bff402e984340e8 100644
+index 21df495bf8278afa3c805748b2a6c84b6dcbdf5b..5e57436255c070da0b4fad47a11bea1becb71846 100644
 --- a/include/platform.h
 +++ b/include/platform.h
 @@ -124,7 +124,7 @@
@@ -11,7 +11,7 @@ index 5662a4e810a6a1e021bb900fbea809d46373f0d3..0d5c87cf86297e8cd0c6976d5bff402e
  /* stdcall makes callee to pop arguments from stack, not caller */
  #  define FAST_FUNC __attribute__((regparm(3),stdcall))
  /* #elif ... - add your favorite arch today! */
-@@ -567,11 +567,14 @@ typedef unsigned smalluint;
+@@ -568,11 +568,14 @@ typedef unsigned smalluint;
  #  undef HAVE_WAIT3
  # endif
  # undef HAVE_MEMPCPY

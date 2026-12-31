@@ -1,9 +1,9 @@
 diff --git a/scripts/android/build-toybox.py b/scripts/android/build-toybox.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..f44aaaf3f8784072d1be1efd3c0bf1a66585f8ab
+index 0000000000000000000000000000000000000000..e1d072e00341020b1f24ba668de987a0584a35cc
 --- /dev/null
 +++ b/scripts/android/build-toybox.py
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,150 @@
 +#!/usr/bin/env python3
 +"""Build the additional AOSP commands and their static Android dependencies."""
 +import os
@@ -112,6 +112,7 @@ index 0000000000000000000000000000000000000000..f44aaaf3f8784072d1be1efd3c0bf1a6
 +        for name in commands.split():
 +            add(toy / "toys" / folder / (name + ".c"), toyflags, toys)
 +    add(HERE / "log.c", [], objects)
++    add(HERE / "arc4random.c", [], objects)
 +
 +    sel_flags = ["-D" + opt for opt in """
 +        ANDROID DISABLE_SETRANS NO_MEDIA_BACKEND NO_X_BACKEND NO_DB_BACKEND USE_PCRE2

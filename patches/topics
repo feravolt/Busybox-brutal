@@ -104,3 +104,5 @@
 0104-upstream-arm64.patch docs/performance/1.39.0.4/upstream/arm8.jsonl
 0105-upstream-x86.patch docs/performance/1.39.0.4/upstream/x86.jsonl
 0106-upstream-x86-64.patch docs/performance/1.39.0.4/upstream/x86_64.jsonl
+0107-android-random.patch scripts/android/arc4random.c
+0108-old-kernel-test.patch scripts/android/without-wipeonfork.c

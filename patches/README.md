@@ -52,6 +52,9 @@ the measurement and verification tools and the [comparison with
 the [comparison with official BusyBox 1.39](../docs/performance/1.39.0.4/upstream/),
 including the upstream build script, Android header and all four sample sets.
 
+Patches 0107–0108 cover static Bionic startup and the old-kernel test.
+The KernelSU link exclusions are in 0077 and the installer checks in 0083.
+
 ## Maintaining the series
 
 Commit the source changes first. Update `topics` for new or removed paths
